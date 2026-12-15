@@ -8,7 +8,8 @@ import {
   Mail, Tags, Bot, Target, QrCode, UsersRound, ShoppingBag, GitBranch, CreditCard as CreditCardIcon,
   UserRoundCheck, Headphones, Clock3, BookOpen, Link2, FileBarChart, Zap, FileSpreadsheet,
   ArrowDownLeft, ArrowUpRight, Percent, BookMarked, ClipboardList, Building, FileCheck, Sparkles,
-  Layers, Lock, CheckCircle2, ChevronDown, ListTree, NotebookTabs, BookOpenText, CalendarCheck2, ArrowLeftRight
+  Layers, Lock, CheckCircle2, ChevronDown, ListTree, NotebookTabs, BookOpenText, CalendarCheck2, ArrowLeftRight,
+  Search, Star, X, PanelLeftClose, PanelLeftOpen
 } from 'lucide-react'
 
 export type ModuleKey = 'events' | 'finance' | 'accounting' | 'pos' | 'facial' | 'admin' | 'marketing' | 'remarketing' | 'sac'
@@ -41,6 +42,10 @@ type Props = {
   onHome: () => void
   canAdmin?: boolean
   user?: AppUser
+  favorites?: PageKey[]
+  onToggleFavorite?: (p: PageKey) => void
+  collapsed?: boolean
+  onToggleCollapse?: () => void
 }
 
 type Item = {
@@ -130,22 +135,55 @@ const remarketingItems: Item[] = [
   { key: 'remarketing-reports', label: 'Relatórios', icon: FileBarChart },
 ]
 
-export default function ModuleSidebar({ module, page, onNavigate, onHome, canAdmin = true, user }: Props) {
-  const [openFinance, setOpenFinance] = useState(true)
-  const [openAccounting, setOpenAccounting] = useState(true)
+export default function ModuleSidebar({ module, page, onNavigate, onHome, canAdmin = true, user, favorites = [], onToggleFavorite, collapsed = false, onToggleCollapse }: Props) {
+  const [openFinance, setOpenFinance] = useState(module === 'finance')
+  const [openAccounting, setOpenAccounting] = useState(module === 'accounting')
   const [openMarketing, setOpenMarketing] = useState(module === 'marketing')
   const [openRemarketing, setOpenRemarketing] = useState(module === 'remarketing')
+  const [filter, setFilter] = useState('')
   useEffect(() => {
+    if (module === 'finance') setOpenFinance(true)
+    if (module === 'accounting') setOpenAccounting(true)
     if (module === 'marketing') setOpenMarketing(true)
     if (module === 'remarketing') setOpenRemarketing(true)
   }, [module])
+
+  const showFinance = !user || canAccess(user, 'finance')
   const showMarketing = !user || canAccess(user, 'marketing')
   const showRemarketing = !user || canAccess(user, 'remarketing')
+  const visibleMain = mainItems.filter(it => {
+    if (it.key === 'new-event' && user && !['producer-admin', 'admin-master', 'admin'].includes(user.role)) return false
+    if (it.key === 'admin-hub' && !canAdmin) return false
+    if (it.key === 'marketing-hub' && !showMarketing) return false
+    if (it.key === 'remarketing-hub' && !showRemarketing) return false
+    return true
+  })
+
+  const term = normalize(filter.trim())
+  const match = (it: Item) => !term || normalize(it.label).includes(term)
+  const filtering = term.length > 0
+  const sections = [
+    { key: 'fin', label: 'Financeiro', items: showFinance ? financeItems : [], open: openFinance, toggle: () => setOpenFinance(v => !v) },
+    { key: 'acc', label: 'Contabilidade', items: showFinance ? accountingItems : [], open: openAccounting, toggle: () => setOpenAccounting(v => !v) },
+    { key: 'mkt', label: 'Marketing', items: showMarketing ? marketingItems : [], open: openMarketing, toggle: () => setOpenMarketing(v => !v) },
+    { key: 'rmk', label: 'Remarketing', items: showRemarketing ? remarketingItems : [], open: openRemarketing, toggle: () => setOpenRemarketing(v => !v) },
+  ]
+  const allItems = [...visibleMain, ...sections.flatMap(s => s.items)]
+  const favItems = favorites.map(k => allItems.find(i => i.key === k)).filter(Boolean) as Item[]
+  const isActive = (it: Item) => page === it.key
+    || (it.key === 'events' && ['edit-event', 'event-dashboard'].includes(page))
+    || (it.key === 'finance-dashboard' && page === 'finance-hub')
+  const nav = (it: Item, indent = false, prefix = '') => (
+    <NavItem key={`${prefix}${it.key}`} item={it} active={isActive(it)} onNavigate={onNavigate} indent={indent}
+      favorite={favorites.includes(it.key)} onToggleFavorite={onToggleFavorite} collapsed={collapsed} />
+  )
+  const mainMatches = visibleMain.filter(match)
+  const anyMatch = mainMatches.length > 0 || sections.some(s => s.items.some(match))
 
   return (
     <aside className="module-sidebar">
       <div className="sidebar-top-bar">
-        <button className="back-module" onClick={onHome}>
+        <button className="back-module" onClick={onHome} title="Início">
           <ArrowLeft size={18} />
           <span>Navegação</span>
         </button>
@@ -158,92 +196,57 @@ export default function ModuleSidebar({ module, page, onNavigate, onHome, canAdm
         </button>
       </div>
 
-      {/* Commercial Tier Indicator */}
-      <div className="sidebar-tier-badge">
-        <span className="tier-tag expert">
-          <Sparkles size={11} /> NÍVEL EXPERT ATIVO
-        </span>
-        <small>Financeiro + Contabilidade Integrada</small>
+      <div className="nav-tools">
+        <label className="nav-filter" title="Filtrar menu">
+          <Search size={15} />
+          <input value={filter} onChange={e => setFilter(e.target.value)} placeholder="Filtrar menu" aria-label="Filtrar menu"
+            onKeyDown={e => { if (e.key === 'Escape') setFilter('') }} />
+          {filter && <button type="button" className="nav-clear" onClick={() => setFilter('')} aria-label="Limpar filtro"><X size={13} /></button>}
+        </label>
+        {onToggleCollapse && (
+          <button type="button" className="nav-icon-btn" onClick={onToggleCollapse} title={collapsed ? 'Expandir menu' : 'Recolher menu'} aria-label={collapsed ? 'Expandir menu' : 'Recolher menu'}>
+            {collapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
+          </button>
+        )}
       </div>
 
+      {!filtering && !collapsed && (
+        <div className="sidebar-tier-badge">
+          <span className="tier-tag expert">
+            <Sparkles size={11} /> NÍVEL EXPERT ATIVO
+          </span>
+          <small>Financeiro + Contabilidade Integrada</small>
+        </div>
+      )}
+
       <nav className="module-nav">
-        <div className="module-caption">MENU PRINCIPAL</div>
-        {mainItems.map((it, index) => {
-          if (it.key === 'new-event' && user && user.role !== 'producer-admin' && user.role !== 'admin-master' && user.role !== 'admin') return null
-          if (it.key === 'admin-hub' && !canAdmin) return null
+        {!filtering && favItems.length > 0 && (
+          <>
+            <div className="module-caption">Favoritos</div>
+            {favItems.map(it => nav(it, false, 'fav-'))}
+          </>
+        )}
+
+        {mainMatches.length > 0 && <div className="module-caption">Menu principal</div>}
+        {mainMatches.map(it => nav(it))}
+
+        {sections.map(sec => {
+          const items = sec.items.filter(match)
+          if (!items.length) return null
           return (
-            <NavItem
-              key={`${it.key}-${index}`}
-              item={it}
-              active={page === it.key || (it.key === 'events' && ['edit-event', 'event-dashboard'].includes(page))}
-              onNavigate={onNavigate}
-            />
+            <CollapsibleSection key={sec.key} label={sec.label} open={filtering || collapsed || sec.open} onToggle={sec.toggle}>
+              {items.map(it => nav(it, true, `${sec.key}-`))}
+            </CollapsibleSection>
           )
         })}
 
-        {/* Collapsible Section: Financeiro */}
-        <CollapsibleSection
-          label="Financeiro"
-          open={openFinance}
-          onToggle={() => setOpenFinance(!openFinance)}
-        >
-          {financeItems.map((it, index) => (
-            <NavItem
-              key={`fin-${it.key}-${index}`}
-              item={it}
-              active={page === it.key || (it.key === 'finance-dashboard' && page === 'finance-hub')}
-              onNavigate={onNavigate}
-              indent
-            />
-          ))}
-        </CollapsibleSection>
-
-        {/* Collapsible Section: Contabilidade */}
-        <CollapsibleSection
-          label="Contabilidade"
-          open={openAccounting}
-          onToggle={() => setOpenAccounting(!openAccounting)}
-        >
-          {accountingItems.map((it, index) => (
-            <NavItem
-              key={`acc-${it.key}-${index}`}
-              item={it}
-              active={page === it.key}
-              onNavigate={onNavigate}
-              indent
-            />
-          ))}
-        </CollapsibleSection>
-
-        {/* Collapsible Section: Marketing */}
-        {showMarketing && (
-          <CollapsibleSection
-            label="Marketing"
-            open={openMarketing}
-            onToggle={() => setOpenMarketing(!openMarketing)}
-          >
-            {marketingItems.map(it => (
-              <NavItem key={`mkt-${it.key}`} item={it} active={page === it.key} onNavigate={onNavigate} indent />
-            ))}
-          </CollapsibleSection>
-        )}
-
-        {/* Collapsible Section: Remarketing */}
-        {showRemarketing && (
-          <CollapsibleSection
-            label="Remarketing"
-            open={openRemarketing}
-            onToggle={() => setOpenRemarketing(!openRemarketing)}
-          >
-            {remarketingItems.map(it => (
-              <NavItem key={`rmk-${it.key}`} item={it} active={page === it.key} onNavigate={onNavigate} indent />
-            ))}
-          </CollapsibleSection>
-        )}
+        {!anyMatch && <div className="nav-empty">Nada encontrado para “{filter}”.</div>}
       </nav>
     </aside>
   )
 }
+
+const normalize = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 
 function CollapsibleSection({
   label,
@@ -271,22 +274,41 @@ function NavItem({
   item,
   active,
   onNavigate,
-  indent = false
+  indent = false,
+  favorite = false,
+  onToggleFavorite,
+  collapsed = false,
 }: {
   item: Item
   active: boolean
   onNavigate: (p: PageKey) => void
   indent?: boolean
+  favorite?: boolean
+  onToggleFavorite?: (p: PageKey) => void
+  collapsed?: boolean
 }) {
   const Icon = item.icon
   return (
     <button
       className={`module-nav-item ${active ? 'active' : ''} ${indent ? 'indent' : ''}`}
       onClick={() => onNavigate(item.key)}
+      title={collapsed ? item.label : undefined}
+      aria-current={active ? 'page' : undefined}
     >
       <Icon size={19} strokeWidth={1.9} />
       <span>{item.label}</span>
       {item.tier === 'expert' && <span className="expert-dot" title="Recurso Expert" />}
+      {onToggleFavorite && (
+        <span
+          role="button"
+          tabIndex={-1}
+          className={`nav-fav ${favorite ? 'on' : ''}`}
+          title={favorite ? 'Remover dos favoritos' : 'Adicionar aos favoritos'}
+          onClick={e => { e.stopPropagation(); onToggleFavorite(item.key) }}
+        >
+          <Star size={14} />
+        </span>
+      )}
     </button>
   )
 }

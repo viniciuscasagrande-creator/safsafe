@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Copy, HandCoins, MousePointerClick, Plus, ShoppingBag, UsersRound, X } from 'lucide-react'
 import type { EventItem } from '../../data/events'
+import Modal from '../../components/ui/Modal'
 import { createAffiliate, getAffiliateSales, getAffiliates, updateAffiliate, type Affiliate, type AffiliateSale } from '../../services/api'
 import { downloadCsv, Empty, EventFilter, Intro, Kpi, money, num, pct } from './shared'
 
@@ -16,6 +17,7 @@ export default function AffiliatesPage({ producerId, producerName, events, notif
   const [eventId, setEventId] = useState<number | undefined>()
   const [form, setForm] = useState(blank)
   const [busy, setBusy] = useState(false)
+  const [open, setOpen] = useState(false)
   const [detail, setDetail] = useState<{ affiliate: Affiliate; sales: AffiliateSale[] } | null>(null)
 
   const load = () => {
@@ -40,6 +42,7 @@ export default function AffiliatesPage({ producerId, producerName, events, notif
       })
       notify(`Afiliado ${form.name} criado com link exclusivo.`)
       setForm(blank)
+      setOpen(false)
       load()
     } catch (err: any) { notify(err.message) } finally { setBusy(false) }
   }
@@ -72,15 +75,49 @@ export default function AffiliatesPage({ producerId, producerName, events, notif
         <Kpi label="Comissão a pagar" value={money(totals.commission)} icon={HandCoins} />
       </div>
 
-      <div className="phase12-split">
-        <form className="growth-panel phase12-form" onSubmit={submit}>
-          <h3>Novo afiliado</h3>
+      <article className="growth-panel">
+        <div className="list-toolbar">
+          <div className="panel-head"><div><h3>Afiliados</h3><p>{loading ? 'Carregando...' : `${rows.length} afiliado(s)`}</p></div></div>
+          <div className="page-actions"><button className="btn primary" onClick={() => setOpen(true)}><Plus size={16} /> Novo afiliado</button></div>
+        </div>
+        {!loading && !rows.length ? (
+          <Empty icon={UsersRound} title="Nenhum afiliado ainda" text="Cadastre o primeiro parceiro: o link exclusivo é criado automaticamente."><button className="btn primary" onClick={() => setOpen(true)}><Plus size={16} /> Novo afiliado</button></Empty>
+        ) : (
+          <div className="table-scroll">
+            <table className="growth-table">
+              <thead><tr><th>Afiliado</th><th>Link</th><th>Cliques</th><th>Vendas</th><th>Receita</th><th>Comissão</th><th>Ações</th></tr></thead>
+              <tbody>
+                {rows.map(a => (
+                  <tr key={a.id}>
+                    <td><strong>{a.name}</strong><small className="phase13-cell-sub">{a.event?.title || 'Todos os eventos'} · {a.commissionPercent}%</small></td>
+                    <td><button className="icon-action" title={a.trackedUrl} onClick={() => copy(a.trackedUrl)}><Copy size={14} /> Copiar</button></td>
+                    <td>{num(a.clicks)}</td>
+                    <td>{num(a.sales)}</td>
+                    <td>{money(a.revenueCents)}</td>
+                    <td><strong>{money(a.commissionCents)}</strong></td>
+                    <td>
+                      <div className="row-actions">
+                        <button className="icon-action" onClick={() => openSales(a)}>Vendas</button>
+                        <button className="icon-action" onClick={() => toggle(a)}>{a.status === 'ativo' ? 'Pausar' : 'Ativar'}</button>
+                      </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </article>
+
+      <Modal open={open} onClose={() => setOpen(false)} title="Novo afiliado" description="Cada afiliado recebe um link rastreável exclusivo para divulgar." icon={UsersRound} size="lg"
+        footer={<><button className="btn secondary" onClick={() => setOpen(false)}>Cancelar</button><button className="btn primary" form="affiliate-form" disabled={busy}><Plus size={16} /> {busy ? 'Salvando...' : 'Criar afiliado'}</button></>}>
+        <form id="affiliate-form" className="modal-form-grid" onSubmit={submit}>
           <label>Nome<input required value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="Ex.: Promoter João, Rádio X" /></label>
-          <div className="phase12-form-grid">
+          <div className="two">
             <label>E-mail<input type="email" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} /></label>
             <label>Telefone<input value={form.phone} onChange={e => setForm({ ...form, phone: e.target.value })} /></label>
           </div>
-          <div className="phase12-form-grid">
+          <div className="two">
             <label>CPF/CNPJ<input value={form.document} onChange={e => setForm({ ...form, document: e.target.value })} placeholder="Para pagar a comissão" /></label>
             <label>Comissão (%)<input required inputMode="decimal" value={form.commission} onChange={e => setForm({ ...form, commission: e.target.value })} /></label>
           </div>
@@ -91,43 +128,12 @@ export default function AffiliatesPage({ producerId, producerName, events, notif
             </select>
           </label>
           <label>Página de destino<input required type="url" value={form.destination} onChange={e => setForm({ ...form, destination: e.target.value })} placeholder="https://www.diskingressos.com.br/evento/..." /></label>
-          <button className="btn primary" disabled={busy}><Plus size={16} /> {busy ? 'Salvando...' : 'Criar afiliado'}</button>
-        </form>
 
-        <article className="growth-panel">
-          <div className="panel-head"><div><h3>Afiliados</h3><p>{loading ? 'Carregando...' : `${rows.length} afiliado(s)`}</p></div></div>
-          {!loading && !rows.length ? (
-            <Empty icon={UsersRound} title="Nenhum afiliado ainda" text="Cadastre o primeiro parceiro: o link exclusivo é criado automaticamente." />
-          ) : (
-            <div className="table-scroll">
-              <table className="growth-table">
-                <thead><tr><th>Afiliado</th><th>Link</th><th>Cliques</th><th>Vendas</th><th>Receita</th><th>Comissão</th><th>Ações</th></tr></thead>
-                <tbody>
-                  {rows.map(a => (
-                    <tr key={a.id}>
-                      <td><strong>{a.name}</strong><small className="phase13-cell-sub">{a.event?.title || 'Todos os eventos'} · {a.commissionPercent}%</small></td>
-                      <td><button className="icon-action" title={a.trackedUrl} onClick={() => copy(a.trackedUrl)}><Copy size={14} /> Copiar</button></td>
-                      <td>{num(a.clicks)}</td>
-                      <td>{num(a.sales)}</td>
-                      <td>{money(a.revenueCents)}</td>
-                      <td><strong>{money(a.commissionCents)}</strong></td>
-                      <td>
-                        <div className="row-actions">
-                          <button className="icon-action" onClick={() => openSales(a)}>Vendas</button>
-                          <button className="icon-action" onClick={() => toggle(a)}>{a.status === 'ativo' ? 'Pausar' : 'Ativar'}</button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </article>
-      </div>
+        </form>
+      </Modal>
 
       {detail && (
-        <article className="growth-panel">
+      <article className="growth-panel">
           <div className="panel-head">
             <div><h3>Vendas de {detail.affiliate.name}</h3><p>{detail.sales.length} pedido(s) atribuído(s) ao link</p></div>
             <button className="icon-action" onClick={() => setDetail(null)}><X size={16} /></button>

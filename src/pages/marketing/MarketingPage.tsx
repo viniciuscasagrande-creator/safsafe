@@ -6,6 +6,7 @@ import {
 import type { EventItem } from '../../data/events'
 import type { PageKey } from '../../components/layout/ModuleSidebar'
 import AutomationCenterPage from './AutomationCenterPage'
+import Modal from '../../components/ui/Modal'
 import CouponsPage from './CouponsPage'
 import AffiliatesPage from './AffiliatesPage'
 import UtmConversionsCenter from '../../components/marketing/UtmConversionsCenter'
@@ -277,6 +278,10 @@ function Campaigns({ producerId, events, createOnly, notify, onNavigate }: { pro
   const [loading, setLoading] = useState(true)
   const [eventId, setEventId] = useState<number | undefined>()
   const [form, setForm] = useState({ name: '', channel: 'instagram', objective: 'conversao', budget: '' })
+  const [open, setOpen] = useState(createOnly)
+  useEffect(() => { if (createOnly) setOpen(true) }, [createOnly])
+  // Fechar o modal de "Criar Campanha" leva à lista de campanhas.
+  const closeModal = () => { setOpen(false); if (createOnly) onNavigate('marketing-campaigns') }
 
   const load = () => {
     setLoading(true)
@@ -293,6 +298,7 @@ function Campaigns({ producerId, events, createOnly, notify, onNavigate }: { pro
       })
       setForm({ ...form, name: '', budget: '' })
       notify('Campanha criada com sucesso.')
+      setOpen(false)
       if (createOnly) onNavigate('marketing-campaigns')
       else load()
     } catch (err: any) { notify(err.message) }
@@ -309,9 +315,32 @@ function Campaigns({ producerId, events, createOnly, notify, onNavigate }: { pro
   return (
     <section className="growth-page">
       <Intro eyebrow="MARKETING & GROWTH" title={createOnly ? 'Criar Campanha' : 'Campanhas'} text="Campanhas isoladas por produtora e, opcionalmente, por evento." />
-      <div className="phase12-split">
-        <form className="growth-panel phase12-form" onSubmit={submit}>
-          <h3>Nova campanha</h3>
+      <article className="growth-panel">
+        <div className="list-toolbar">
+          <div className="panel-head"><div><h3>Campanhas cadastradas</h3><p>{loading ? 'Carregando...' : `${rows.length} campanha(s)`}</p></div></div>
+          <div className="page-actions"><button className="btn primary" onClick={() => setOpen(true)}><Plus size={16} /> Nova campanha</button></div>
+        </div>
+        <div className="table-scroll">
+          <table className="growth-table">
+            <thead><tr><th>Campanha</th><th>Canal</th><th>Status</th><th>Evento</th><th>Receita</th><th>Conversões</th><th>Ação</th></tr></thead>
+            <tbody>
+              {rows.map(r => (
+                <tr key={r.id}>
+                  <td><strong>{r.name}</strong></td><td>{labelOf(r.channel)}</td>
+                  <td><span className={`status-badge ${r.status === 'ativa' ? 'green' : 'orange'}`}>{r.status}</span></td>
+                  <td>{r.event?.title || 'Todos'}</td><td>{money(r.revenueCents)}</td><td>{num(r.conversions)}</td>
+                  <td><button className="icon-action" onClick={() => toggle(r)}>{r.status === 'ativa' ? 'Pausar' : 'Ativar'}</button></td>
+                </tr>
+              ))}
+              {!loading && !rows.length && <tr><td colSpan={7}>Nenhuma campanha cadastrada.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </article>
+
+      <Modal open={open} onClose={closeModal} title="Nova campanha" description="Campanha da produtora, opcionalmente vinculada a um evento." icon={Target} size="lg"
+        footer={<><button className="btn secondary" onClick={closeModal}>Cancelar</button><button className="btn primary" form="campaign-form"><Plus size={16} /> Criar campanha</button></>}>
+        <form id="campaign-form" className="modal-form-grid" onSubmit={submit}>
           <label>Evento
             <select value={eventId ?? ''} onChange={e => setEventId(e.target.value ? Number(e.target.value) : undefined)}>
               <option value="">Sem evento específico</option>
@@ -319,7 +348,7 @@ function Campaigns({ producerId, events, createOnly, notify, onNavigate }: { pro
             </select>
           </label>
           <label>Nome<input required value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="Ex.: Último Lote" /></label>
-          <div className="phase12-form-grid">
+          <div className="two">
             <label>Canal
               <select value={form.channel} onChange={e => setForm({ ...form, channel: e.target.value })}>
                 <option value="instagram">Instagram</option><option value="facebook">Facebook</option><option value="google">Google</option>
@@ -333,31 +362,8 @@ function Campaigns({ producerId, events, createOnly, notify, onNavigate }: { pro
             </label>
           </div>
           <label>Orçamento (R$)<input type="number" min="0" step="0.01" value={form.budget} onChange={e => setForm({ ...form, budget: e.target.value })} /></label>
-          <button className="btn primary" type="submit"><Plus size={17} /> Criar campanha</button>
         </form>
-
-        {!createOnly && (
-          <article className="growth-panel">
-            <div className="panel-head"><div><h3>Campanhas cadastradas</h3><p>{loading ? 'Carregando...' : `${rows.length} campanha(s)`}</p></div></div>
-            <div className="table-scroll">
-              <table className="growth-table">
-                <thead><tr><th>Campanha</th><th>Canal</th><th>Status</th><th>Evento</th><th>Receita</th><th>Conversões</th><th>Ação</th></tr></thead>
-                <tbody>
-                  {rows.map(r => (
-                    <tr key={r.id}>
-                      <td><strong>{r.name}</strong></td><td>{labelOf(r.channel)}</td>
-                      <td><span className={`status-badge ${r.status === 'ativa' ? 'green' : 'orange'}`}>{r.status}</span></td>
-                      <td>{r.event?.title || 'Todos'}</td><td>{money(r.revenueCents)}</td><td>{num(r.conversions)}</td>
-                      <td><button className="icon-action" onClick={() => toggle(r)}>{r.status === 'ativa' ? 'Pausar' : 'Ativar'}</button></td>
-                    </tr>
-                  ))}
-                  {!loading && !rows.length && <tr><td colSpan={7}>Nenhuma campanha cadastrada.</td></tr>}
-                </tbody>
-              </table>
-            </div>
-          </article>
-        )}
-      </div>
+      </Modal>
     </section>
   )
 }

@@ -4,6 +4,7 @@ import ModuleSidebar, { type ModuleKey, type PageKey } from './components/layout
 import EventContextSidebar from './components/layout/EventContextSidebar'
 import AppFooter from './components/layout/AppFooter'
 import ScrollTop from './components/layout/ScrollTop'
+import CommandPalette, { readList, rememberPage, type PaletteItem } from './components/layout/CommandPalette'
 import { events as seedEvents, type EventItem } from './data/events'
 import { participants as seedParticipants, type Participant } from './data/participants'
 import LoginPage from './pages/auth/LoginPage'
@@ -229,6 +230,19 @@ export default function App() {
   const [participants, setParticipants] = useState<Participant[]>(seedParticipants)
   const [selectedEvent, setSelectedEvent] = useState<EventItem | null>(null)
   const [toast, setToast] = useState('')
+  const [paletteOpen, setPaletteOpen] = useState(false)
+  const [favorites, setFavorites] = useState<PageKey[]>(() => readList('disk_fav_pages'))
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem('disk_sidebar_collapsed') === '1')
+  useEffect(() => { localStorage.setItem('disk_fav_pages', JSON.stringify(favorites)) }, [favorites])
+  useEffect(() => { localStorage.setItem('disk_sidebar_collapsed', collapsed ? '1' : '0') }, [collapsed])
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setPaletteOpen(o => !o) }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+  const toggleFavorite = (key: PageKey) => setFavorites(f => f.includes(key) ? f.filter(k => k !== key) : [...f, key].slice(-12))
 
   const module = useMemo(() => moduleFor(page, user), [page, user])
   const notify = (m: string) => {
@@ -295,7 +309,9 @@ export default function App() {
         setSelectedProducer(producerSelection)
         setPage(firstPageFor(u))
         const tasks: any[] = [loadScopeData(u, producerSelection)]
-        if (isGlobalAdmin(u)) tasks.push(getProducers().then(setProducers), getUsers().then(setUsers))
+        // Todos os perfis carregam a(s) produtora(s) visíveis, para exibir o nome correto.
+        tasks.push(getProducers().then(setProducers).catch(() => {}))
+        if (isGlobalAdmin(u)) tasks.push(getUsers().then(setUsers))
         await Promise.all(tasks)
       } catch {
         clearApiToken()
@@ -317,13 +333,10 @@ export default function App() {
           setSelectedProducer(producerSelection)
           setPage(firstPageFor(u))
           await loadScopeData(u, producerSelection)
-          if (isGlobalAdmin(u)) {
-            try {
-              const [ps, us] = await Promise.all([getProducers(), getUsers()])
-              setProducers(ps)
-              setUsers(us)
-            } catch {}
-          }
+          try {
+            setProducers(await getProducers())
+            if (isGlobalAdmin(u)) setUsers(await getUsers())
+          } catch {}
           window.history.pushState({}, '', isGlobalAdmin(u) ? '/' : '/dashboard')
           return u
         }}
@@ -359,6 +372,7 @@ export default function App() {
     }
     if (next === 'new-event') setSelectedEvent(null)
     setPage(next)
+    rememberPage(next)
     if (selectedEvent && eventContextPages.has(next)) {
       window.history.pushState({}, '', `/eventos/${selectedEvent.code}/${next.replace('event-', '')}`)
     } else if (next === 'events') {
@@ -407,8 +421,15 @@ export default function App() {
     window.history.replaceState({}, '', '/login')
   }
 
+  const paletteItems: PaletteItem[] = (Object.entries(titleMap) as [PageKey, string][])
+    .filter(([key]) => !key.startsWith('event-') && key !== 'edit-event')
+    .filter(([key]) => key !== 'new-event' || ['producer-admin', 'admin-master', 'admin'].includes(user.role))
+    .filter(([key]) => key !== 'global-dashboard' || isGlobalAdmin(user))
+    .filter(([key]) => key === 'profile-dashboard' || canAccess(user, areaFor(key)))
+    .map(([key, label]) => ({ key, label }))
+
   return (
-    <div className="app-shell phase6-shell phase7-shell">
+    <div className={`app-shell phase6-shell phase7-shell ${collapsed && !inEventContext ? 'sidebar-collapsed' : ''}`}>
       <Header
         query={query}
         onQuery={setQuery}
@@ -422,6 +443,7 @@ export default function App() {
           if (isGlobalAdmin(user)) setPage(v === 'all' ? 'global-dashboard' : 'events')
         }}
         onLogout={logout}
+        onOpenPalette={() => setPaletteOpen(true)}
       />
 
       {inEventContext && selectedEvent ? (
@@ -445,6 +467,10 @@ export default function App() {
           onHome={() => navigate(isGlobalAdmin(user) ? 'global-dashboard' : 'profile-dashboard')}
           canAdmin={canAccess(user, 'admin')}
           user={user}
+          favorites={favorites}
+          onToggleFavorite={toggleFavorite}
+          collapsed={collapsed}
+          onToggleCollapse={() => setCollapsed(c => !c)}
         />
       )}
 
@@ -677,7 +703,8 @@ export default function App() {
 
       <AppFooter />
       <ScrollTop />
-      {toast && <div className="toast">{toast}</div>}
+      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} items={paletteItems} favorites={favorites} onSelect={navigate} />
+      {toast && <div className="toast" role="status">{toast}</div>}
     </div>
   )
 }

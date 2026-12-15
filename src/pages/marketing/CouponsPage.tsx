@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { BadgePercent, CheckCircle2, Plus, Tags, Ticket, Trash2, WalletCards } from 'lucide-react'
+import { BadgePercent, CheckCircle2, Plus, Search, Tags, Ticket, Trash2, WalletCards } from 'lucide-react'
+import Modal from '../../components/ui/Modal'
 import type { EventItem } from '../../data/events'
 import { createCoupon, deleteCoupon, getCoupons, updateCoupon, validateCoupon, type Coupon } from '../../services/api'
 import { Empty, EventFilter, Intro, Kpi, money, num } from './shared'
@@ -30,6 +31,8 @@ export default function CouponsPage({ producerId, producerName, events, notify }
   const [busy, setBusy] = useState(false)
   const [test, setTest] = useState({ code: '', amount: '' })
   const [testResult, setTestResult] = useState('')
+  const [modal, setModal] = useState<'new' | 'test' | null>(null)
+  const [search, setSearch] = useState('')
 
   const load = () => {
     setLoading(true)
@@ -56,6 +59,7 @@ export default function CouponsPage({ producerId, producerName, events, notify }
       })
       notify(`Cupom ${form.code.toUpperCase()} criado.`)
       setForm(blank)
+      setModal(null)
       load()
     } catch (err: any) { notify(err.message) } finally { setBusy(false) }
   }
@@ -77,6 +81,8 @@ export default function CouponsPage({ producerId, producerName, events, notify }
     } catch (err: any) { setTestResult(err.message) }
   }
 
+  const q = search.trim().toLowerCase()
+  const shown = q ? rows.filter(c => c.code.toLowerCase().includes(q) || (c.description || '').toLowerCase().includes(q)) : rows
   const active = rows.filter(c => couponState(c).label === 'ativo').length
   const uses = rows.reduce((n, c) => n + c.usedCount, 0)
   const given = rows.reduce((n, c) => n + c.discountGivenCents, 0)
@@ -94,62 +100,23 @@ export default function CouponsPage({ producerId, producerName, events, notify }
         <Kpi label="Receita com cupom" value={money(revenue)} sub="Já com o desconto aplicado" icon={WalletCards} />
       </div>
 
-      <div className="phase12-split">
-        <div className="growth-stack">
-          <form className="growth-panel phase12-form" onSubmit={submit}>
-            <h3>Novo cupom</h3>
-            <div className="phase12-form-grid">
-              <label>Código<input required value={form.code} onChange={e => setForm({ ...form, code: e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, '') })} placeholder="Ex.: ULTIMOLOTE10" maxLength={30} /></label>
-              <label>Evento
-                <select value={form.eventId} onChange={e => setForm({ ...form, eventId: e.target.value })}>
-                  <option value="">Todos os eventos</option>
-                  {events.map(ev => <option key={ev.id} value={ev.id}>{ev.title}</option>)}
-                </select>
-              </label>
+      <article className="growth-panel">
+          <div className="list-toolbar">
+            <div className="panel-head"><div><h3>Cupons cadastrados</h3><p>{loading ? 'Carregando...' : `${shown.length} de ${rows.length} cupom(ns)`}</p></div></div>
+            <div className="page-actions">
+              <label className="search-inline"><Search size={15} /><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Buscar código ou descrição" /></label>
+              <button className="btn secondary" onClick={() => { setTestResult(''); setModal('test') }}><CheckCircle2 size={16} /> Testar cupom</button>
+              <button className="btn primary" onClick={() => setModal('new')}><Plus size={16} /> Novo cupom</button>
             </div>
-            <label>Descrição<input value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} placeholder="Uso interno, ex.: parceria rádio" maxLength={200} /></label>
-            <div className="phase12-form-grid">
-              <label>Tipo
-                <select value={form.discountType} onChange={e => setForm({ ...form, discountType: e.target.value as 'percent' | 'fixed' })}>
-                  <option value="percent">Percentual (%)</option><option value="fixed">Valor fixo (R$)</option>
-                </select>
-              </label>
-              <label>{form.discountType === 'percent' ? 'Desconto (%)' : 'Desconto (R$)'}
-                <input required inputMode="decimal" value={form.discountValue} onChange={e => setForm({ ...form, discountValue: e.target.value })} placeholder={form.discountType === 'percent' ? '10' : '20,00'} />
-              </label>
-            </div>
-            <div className="phase12-form-grid">
-              <label>Pedido mínimo (R$)<input inputMode="decimal" value={form.minOrder} onChange={e => setForm({ ...form, minOrder: e.target.value })} placeholder="Opcional" /></label>
-              <label>Limite de usos<input type="number" min="1" value={form.maxUses} onChange={e => setForm({ ...form, maxUses: e.target.value })} placeholder="Ilimitado" /></label>
-            </div>
-            <div className="phase12-form-grid">
-              <label>Início<input type="date" value={form.startsAt} onChange={e => setForm({ ...form, startsAt: e.target.value })} /></label>
-              <label>Fim<input type="date" value={form.endsAt} onChange={e => setForm({ ...form, endsAt: e.target.value })} /></label>
-            </div>
-            <button className="btn primary" disabled={busy}><Plus size={16} /> {busy ? 'Salvando...' : 'Criar cupom'}</button>
-          </form>
-
-          <form className="growth-panel phase12-form" onSubmit={runTest}>
-            <h3>Testar cupom</h3>
-            <div className="phase12-form-grid">
-              <label>Código<input required value={test.code} onChange={e => setTest({ ...test, code: e.target.value.toUpperCase() })} /></label>
-              <label>Valor do pedido (R$)<input required inputMode="decimal" value={test.amount} onChange={e => setTest({ ...test, amount: e.target.value })} /></label>
-            </div>
-            <button className="btn secondary"><CheckCircle2 size={16} /> Simular</button>
-            {testResult && <p className="muted">{testResult}</p>}
-          </form>
-        </div>
-
-        <article className="growth-panel">
-          <div className="panel-head"><div><h3>Cupons cadastrados</h3><p>{loading ? 'Carregando...' : `${rows.length} cupom(ns)`}</p></div></div>
+          </div>
           {!loading && !rows.length ? (
-            <Empty icon={Tags} title="Nenhum cupom ainda" text="Crie o primeiro cupom no formulário ao lado." />
+            <Empty icon={Tags} title="Nenhum cupom ainda" text="Crie o primeiro cupom para oferecer descontos por evento ou para toda a produtora."><button className="btn primary" onClick={() => setModal('new')}><Plus size={16} /> Novo cupom</button></Empty>
           ) : (
             <div className="table-scroll">
               <table className="growth-table">
                 <thead><tr><th>Código</th><th>Desconto</th><th>Evento</th><th>Usos</th><th>Validade</th><th>Status</th><th>Ações</th></tr></thead>
                 <tbody>
-                  {rows.map(c => {
+                  {shown.map(c => {
                     const st = couponState(c)
                     return (
                       <tr key={c.id}>
@@ -173,7 +140,51 @@ export default function CouponsPage({ producerId, producerName, events, notify }
             </div>
           )}
         </article>
-      </div>
+
+      <Modal open={modal === 'new'} onClose={() => setModal(null)} title="Novo cupom" description="Desconto em % ou em R$, para um evento ou para toda a produtora." icon={Tags} size="lg"
+        footer={<><button className="btn secondary" onClick={() => setModal(null)}>Cancelar</button><button className="btn primary" form="coupon-form" disabled={busy}><Plus size={16} /> {busy ? 'Salvando...' : 'Criar cupom'}</button></>}>
+        <form id="coupon-form" className="modal-form-grid" onSubmit={submit}>
+            <div className="two">
+              <label>Código<input required value={form.code} onChange={e => setForm({ ...form, code: e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, '') })} placeholder="Ex.: ULTIMOLOTE10" maxLength={30} /></label>
+              <label>Evento
+                <select value={form.eventId} onChange={e => setForm({ ...form, eventId: e.target.value })}>
+                  <option value="">Todos os eventos</option>
+                  {events.map(ev => <option key={ev.id} value={ev.id}>{ev.title}</option>)}
+                </select>
+              </label>
+            </div>
+            <label>Descrição<input value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} placeholder="Uso interno, ex.: parceria rádio" maxLength={200} /></label>
+            <div className="two">
+              <label>Tipo
+                <select value={form.discountType} onChange={e => setForm({ ...form, discountType: e.target.value as 'percent' | 'fixed' })}>
+                  <option value="percent">Percentual (%)</option><option value="fixed">Valor fixo (R$)</option>
+                </select>
+              </label>
+              <label>{form.discountType === 'percent' ? 'Desconto (%)' : 'Desconto (R$)'}
+                <input required inputMode="decimal" value={form.discountValue} onChange={e => setForm({ ...form, discountValue: e.target.value })} placeholder={form.discountType === 'percent' ? '10' : '20,00'} />
+              </label>
+            </div>
+            <div className="two">
+              <label>Pedido mínimo (R$)<input inputMode="decimal" value={form.minOrder} onChange={e => setForm({ ...form, minOrder: e.target.value })} placeholder="Opcional" /></label>
+              <label>Limite de usos<input type="number" min="1" value={form.maxUses} onChange={e => setForm({ ...form, maxUses: e.target.value })} placeholder="Ilimitado" /></label>
+            </div>
+            <div className="two">
+              <label>Início<input type="date" value={form.startsAt} onChange={e => setForm({ ...form, startsAt: e.target.value })} /></label>
+              <label>Fim<input type="date" value={form.endsAt} onChange={e => setForm({ ...form, endsAt: e.target.value })} /></label>
+            </div>
+          </form>
+      </Modal>
+
+      <Modal open={modal === 'test'} onClose={() => setModal(null)} title="Testar cupom" description="Simula o desconto em um pedido sem registrar uso." icon={CheckCircle2}>
+        <form className="modal-form-grid" onSubmit={runTest}>
+            <div className="two">
+              <label>Código<input required value={test.code} onChange={e => setTest({ ...test, code: e.target.value.toUpperCase() })} /></label>
+              <label>Valor do pedido (R$)<input required inputMode="decimal" value={test.amount} onChange={e => setTest({ ...test, amount: e.target.value })} /></label>
+            </div>
+            <button className="btn secondary"><CheckCircle2 size={16} /> Simular</button>
+            {testResult && <p className="muted">{testResult}</p>}
+          </form>
+      </Modal>
     </section>
   )
 }
