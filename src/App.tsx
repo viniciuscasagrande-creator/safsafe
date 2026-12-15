@@ -5,6 +5,7 @@ import ModuleSidebar, { type ModuleKey, type PageKey } from './components/layout
 import EventContextSidebar from './components/layout/EventContextSidebar'
 import AppFooter from './components/layout/AppFooter'
 import ScrollTop from './components/layout/ScrollTop'
+import PayoutRequestModal from './components/financeiro/PayoutRequestModal'
 import PageErrorBoundary, { RESUME_KEY } from './components/layout/PageErrorBoundary'
 import CommandPalette, { readList, rememberPage, type PaletteItem } from './components/layout/CommandPalette'
 import { events as seedEvents, type EventItem } from './data/events'
@@ -247,6 +248,8 @@ export default function App() {
   const [toast, setToast] = useState('')
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [favorites, setFavorites] = useState<PageKey[]>(() => readList('disk_fav_pages'))
+  const [payoutOpen, setPayoutOpen] = useState(false)
+  const [payoutRefresh, setPayoutRefresh] = useState(0)
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('disk_sidebar_collapsed') === '1')
   useEffect(() => { localStorage.setItem('disk_fav_pages', JSON.stringify(favorites)) }, [favorites])
   useEffect(() => { localStorage.setItem('disk_sidebar_collapsed', collapsed ? '1' : '0') }, [collapsed])
@@ -278,6 +281,7 @@ export default function App() {
 
   const inEventContext = !!selectedEvent && eventContextPages.has(page)
   const scopedProducerId = user ? (isGlobalAdmin(user) ? (selectedProducer === 'all' ? null : selectedProducer) : user.producerId) : null
+  const scopedProducerName = scopedProducerId === null ? 'Todas as produtoras' : (producers.find(p => p.id === scopedProducerId)?.name || 'Produtora')
   const visibleEvents = useMemo(() => !user ? [] : events.filter(e => scopedProducerId === null || e.producerId === scopedProducerId), [events, user, scopedProducerId])
   const visibleEventIds = useMemo(() => new Set(visibleEvents.map(e => e.id)), [visibleEvents])
   const visibleParticipants = useMemo(() => participants.filter(p => visibleEventIds.has(p.eventId)), [participants, visibleEventIds])
@@ -578,7 +582,7 @@ export default function App() {
         )}
         {page === 'new-event' && <EventFormPage mode="new" onCancel={() => setPage('events')} onSave={saveEvent} />}
         {page === 'edit-event' && <EventFormPage mode="edit" event={selectedEvent} onCancel={() => setPage('events')} onSave={saveEvent} />}
-        {page === 'lots' && <LotsPage events={visibleEvents} selectedEvent={selectedEvent} onSelect={setSelectedEvent} onBack={() => setPage('events')} />}
+        {page === 'lots' && <LotsPage events={visibleEvents} selectedEvent={selectedEvent} onSelect={setSelectedEvent} onBack={() => setPage('events')} notify={notify} />}
         {page === 'participants' && <ParticipantsPage events={visibleEvents} participants={visibleParticipants} onToggleCheckin={toggleCheckin} />}
         {page === 'facial' && <FacialPage participants={visibleParticipants} />}
 
@@ -589,18 +593,18 @@ export default function App() {
 
         {/* FINANCEIRO DASHBOARD (Fase 17.2) */}
         {(page === 'finance-dashboard' || page === 'finance-hub') && (
-          <FinanceDashboardPage events={visibleEvents} notify={notify} onNavigate={navigate} />
+          <FinanceDashboardPage events={visibleEvents} notify={notify} onNavigate={navigate} onRequestPayout={() => setPayoutOpen(true)} />
         )}
 
         {/* FASE 17.3 & 17.4: OPERAÇÕES FINANCEIRAS INTEGRADAS */}
         {page === 'finance' && (
-          <FinanceBalancesPage events={visibleEvents} notify={notify} onNavigate={navigate} />
+          <FinanceBalancesPage events={visibleEvents} notify={notify} onNavigate={navigate} onRequestPayout={() => setPayoutOpen(true)} />
         )}
         {page === 'finance-statement' && (
           <FinanceStatementPage events={visibleEvents} notify={notify} onNavigate={navigate} />
         )}
         {page === 'finance-payouts' && (
-          <FinancePayoutsPage events={visibleEvents} notify={notify} onNavigate={navigate} />
+          <FinancePayoutsPage notify={notify} producerId={scopedProducerId} producerName={scopedProducerName} isPlatform={isGlobalAdmin(user)} onRequestPayout={() => setPayoutOpen(true)} refreshKey={payoutRefresh} />
         )}
         {page === 'finance-cashflow' && (
           <FinanceCashFlowPage events={visibleEvents} notify={notify} onNavigate={navigate} />
@@ -652,7 +656,7 @@ export default function App() {
         )}
 
         {/* OUTRAS TELAS FINANCEIRAS */}
-        {page === 'finance-sales' && <FinancePage events={visibleEvents} initialTab="sales" notify={notify} />}
+        {page === 'finance-sales' && <FinancePage events={visibleEvents} initialTab="sales" notify={notify} onRequestPayout={() => setPayoutOpen(true)} />}
 
         {financePlaceholder.includes(page) && (
           <ModulePlaceholder
@@ -729,12 +733,13 @@ export default function App() {
         )}
 
         {/* POS */}
-        {page === 'pos' && <POSPage events={visibleEvents} initialTab="overview" notify={notify} />}
-        {page === 'pos-terminals' && <POSPage events={visibleEvents} initialTab="terminals" notify={notify} />}
-        {page === 'pos-sales' && <POSPage events={visibleEvents} initialTab="sales" notify={notify} />}
-        {page === 'pos-closing' && <POSPage events={visibleEvents} initialTab="closing" notify={notify} />}
+        {page === 'pos' && <POSPage events={visibleEvents} producerId={scopedProducerId} producerName={scopedProducerName} initialTab="overview" notify={notify} />}
+        {page === 'pos-terminals' && <POSPage events={visibleEvents} producerId={scopedProducerId} producerName={scopedProducerName} initialTab="terminals" notify={notify} />}
+        {page === 'pos-sales' && <POSPage events={visibleEvents} producerId={scopedProducerId} producerName={scopedProducerName} initialTab="sales" notify={notify} />}
+        {page === 'pos-closing' && <POSPage events={visibleEvents} producerId={scopedProducerId} producerName={scopedProducerName} initialTab="closing" notify={notify} />}
         </Suspense>
         </PageErrorBoundary>
+        <PayoutRequestModal open={payoutOpen} onClose={() => setPayoutOpen(false)} producerId={scopedProducerId} producerName={scopedProducerName} notify={notify} onDone={() => setPayoutRefresh(n => n + 1)} />
       </main>
 
       <AppFooter />

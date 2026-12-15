@@ -1,0 +1,67 @@
+import { useEffect, useState, type FormEvent } from 'react'
+import { Banknote } from 'lucide-react'
+import Modal from '../ui/Modal'
+import { createPayout, getBalance, type FinanceBalance } from '../../services/api'
+
+const money = (cents: number) => (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+const toCents = (v: string) => Math.round(Number(v.replace(/\./g, '').replace(',', '.')) * 100)
+
+type Props = {
+  open: boolean
+  onClose: () => void
+  /** Produtora do repasse; null quando o admin está em "Todas as produtoras". */
+  producerId: number | null
+  producerName: string
+  notify: (m: string) => void
+  onDone?: () => void
+}
+
+/** Pedido de repasse real: confere o saldo disponível na API (que já desconta repasses pendentes). */
+export default function PayoutRequestModal({ open, onClose, producerId, producerName, notify, onDone }: Props) {
+  const [balance, setBalance] = useState<FinanceBalance | null>(null)
+  const [form, setForm] = useState({ amount: '', bankAccount: '', notes: '' })
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    if (!open || !producerId) return
+    setBalance(null); setForm({ amount: '', bankAccount: '', notes: '' })
+    getBalance(producerId).then(setBalance).catch(e => notify(e.message))
+  }, [open, producerId])
+
+  const cents = toCents(form.amount || '0')
+  const over = !!balance && cents > balance.balanceCents
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!producerId || !cents || cents <= 0 || over) return
+    setBusy(true)
+    try {
+      const p = await createPayout({ amountCents: cents, bankAccount: form.bankAccount || undefined, notes: form.notes || undefined, producerId })
+      notify(`Repasse ${p.code} de ${money(cents)} solicitado. Aguarda aprovação da plataforma.`)
+      onClose(); onDone?.()
+    } catch (err: any) { notify(err.message) } finally { setBusy(false) }
+  }
+
+  return (
+    <Modal open={open} onClose={onClose} title="Solicitar repasse" description={`Transferência do saldo disponível de ${producerName} para a conta bancária.`} icon={Banknote}
+      footer={producerId ? <><button className="btn secondary" onClick={onClose}>Cancelar</button><button className="btn primary" form="payout-req" type="submit" disabled={busy || !balance || !cents || cents <= 0 || over}>{busy ? 'Enviando...' : 'Solicitar repasse'}</button></> : <button className="btn secondary" onClick={onClose}>Fechar</button>}>
+      {!producerId ? (
+        <p className="modal-hint">Escolha uma produtora no seletor do topo para solicitar o repasse dela.</p>
+      ) : (
+        <form id="payout-req" className="modal-form-grid two" onSubmit={submit}>
+          <div className="payout-balance wide">
+            <div><span>Disponível</span><strong>{balance ? money(balance.balanceCents) : '...'}</strong></div>
+            <div><span>Repasses pendentes</span><strong>{balance ? money(balance.pendingCents) : '...'}</strong></div>
+            <div><span>Entradas liquidadas</span><strong>{balance ? money(balance.entriesCents) : '...'}</strong></div>
+          </div>
+          <label>Valor (R$)
+            <input required inputMode="decimal" placeholder="0,00" value={form.amount} aria-invalid={over} onChange={e => setForm({ ...form, amount: e.target.value })} />
+            {over && <small className="field-hint" style={{ color: 'var(--ds-danger)' }}>Acima do saldo disponível.</small>}
+          </label>
+          <label>Conta de destino<input placeholder="Banco, agência e conta" value={form.bankAccount} onChange={e => setForm({ ...form, bankAccount: e.target.value })} /></label>
+          {balance && balance.balanceCents > 0 && <button type="button" className="btn secondary wide" onClick={() => setForm({ ...form, amount: (balance.balanceCents / 100).toFixed(2).replace('.', ',') })}>Usar saldo total ({money(balance.balanceCents)})</button>}
+          <label className="wide">Observação<textarea rows={2} maxLength={500} value={form.notes} onChange={e => setForm({ ...form, notes: e.target.value })} /></label>
+        </form>
+      )}
+    </Modal>
+  )
+}

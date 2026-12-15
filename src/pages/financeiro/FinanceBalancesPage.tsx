@@ -11,6 +11,8 @@ import {
 } from '../../data/finance'
 
 type Props = {
+  /** Abre o pedido de repasse real (janela única do App). */
+  onRequestPayout: () => void
   events: EventItem[]
   notify: (message: string) => void
   onNavigate?: (page: any) => void
@@ -19,7 +21,7 @@ type Props = {
 const brl = (v: number) =>
   new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v)
 
-export default function FinanceBalancesPage({ events, notify, onNavigate }: Props) {
+export default function FinanceBalancesPage({ events, notify, onNavigate, onRequestPayout }: Props) {
   const [search, setSearch] = useState('')
   const [selectedEventId, setSelectedEventId] = useState<string>('all')
   const [showPayoutModal, setShowPayoutModal] = useState(false)
@@ -38,10 +40,7 @@ export default function FinanceBalancesPage({ events, notify, onNavigate }: Prop
   const totalBlocked = financeSummary.blockedBalance
   const totalGross = financeSummary.grossRevenue
 
-  const handleOpenPayout = (b?: EventBalance) => {
-    setSelectedEventForPayout(b || null)
-    setShowPayoutModal(true)
-  }
+  const handleOpenPayout = (_b?: EventBalance) => onRequestPayout()
 
   const exportBalancesCSV = () => {
     const headers = ['ID', 'Evento', 'Produtora', 'Vendas Brutas (R$)', 'Taxas (R$)', 'Saldo Disponivel (R$)', 'A Receber (R$)', 'Bloqueado (R$)', 'Repassado (R$)']
@@ -258,65 +257,6 @@ export default function FinanceBalancesPage({ events, notify, onNavigate }: Prop
         </div>
       </section>
 
-      {/* Payout Modal */}
-      {showPayoutModal && (
-        <div className="utm-modal-backdrop" onClick={() => setShowPayoutModal(false)}>
-          <div className="utm-modal-card wide" onClick={e => e.stopPropagation()}>
-            <div className="utm-modal-head">
-              <div>
-                <span className="eyebrow">TRANSFERÊNCIA DE SALDOS</span>
-                <h3>Solicitar Repasse de Saldo Disponível</h3>
-                <p>
-                  {selectedEventForPayout
-                    ? `Transferência para o evento: ${selectedEventForPayout.eventName}`
-                    : 'Transferência de valores disponíveis consolidados'}
-                </p>
-              </div>
-              <button className="icon-action" onClick={() => setShowPayoutModal(false)}>✕</button>
-            </div>
-
-            <div className="modal-form-grid" style={{ padding: '10px 0' }}>
-              <label>
-                Conta de Destino:
-                <select defaultValue={bankAccountsSeed[0].id}>
-                  {bankAccountsSeed.map(b => (
-                    <option key={b.id} value={b.id}>{b.bankName} — Ag. {b.agency} C/C {b.accountNumber} ({b.pixKey})</option>
-                  ))}
-                </select>
-              </label>
-
-              <label>
-                Valor Solicitado (R$):
-                <div className="input-money-wrap">
-                  <span>R$</span>
-                  <input
-                    type="number"
-                    defaultValue={selectedEventForPayout ? selectedEventForPayout.available : totalAvailable}
-                    max={selectedEventForPayout ? selectedEventForPayout.available : totalAvailable}
-                    step="0.01"
-                  />
-                </div>
-                <small style={{ color: '#64748b', marginTop: '4px', display: 'block' }}>
-                  Saldo disponível: <b>{brl(selectedEventForPayout ? selectedEventForPayout.available : totalAvailable)}</b>
-                </small>
-              </label>
-            </div>
-
-            <div className="utm-modal-actions">
-              <button className="btn secondary" onClick={() => setShowPayoutModal(false)}>Cancelar</button>
-              <button data-perm="edit"
-                className="btn primary"
-                onClick={() => {
-                  setShowPayoutModal(false)
-                  notify('Solicitação de repasse bancário enviada com sucesso para aprovação!')
-                }}
-              >
-                <Banknote size={15} /> Confirmar Repasse
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   )
 }

@@ -1,68 +1,232 @@
-import { useMemo, useState } from 'react'
-import { CreditCard, MonitorSmartphone, ReceiptText, CircleDollarSign, Wifi, WifiOff, ShoppingCart, Search, SlidersHorizontal, Printer, CheckCircle2, Clock3, Banknote, Smartphone, XCircle, LockKeyhole, RotateCcw } from 'lucide-react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { Ban, Banknote, CircleDollarSign, Clock3, CreditCard, LockKeyhole, MonitorSmartphone, Plus, Power, ReceiptText, RotateCcw, Search, ShoppingCart, Smartphone } from 'lucide-react'
+import Modal from '../../components/ui/Modal'
 import type { EventItem } from '../../data/events'
+import {
+  cancelPosSale, closePosCash, createPosSale, createPosTerminal, getPosClosings, getPosSales, getPosTerminals, setPosTerminalStatus, syncPosTerminals,
+  type PosClosing, type PosSale, type PosTerminal,
+} from '../../services/api'
+import { Empty, Intro, Kpi, money, num } from '../marketing/shared'
 
-type Tab = 'overview'|'terminals'|'sales'|'closing'
-type Props = { events: EventItem[]; initialTab?: Tab; notify:(message:string)=>void }
+type Tab = 'overview' | 'terminals' | 'sales' | 'closing'
+type Props = { events: EventItem[]; initialTab?: Tab; notify: (message: string) => void; producerId: number | null; producerName: string }
 
-type Terminal = {id:string;name:string;event:string;operator:string;status:'online'|'offline';battery:number;lastSync:string;sales:number;total:number}
-type Sale = {id:string;time:string;terminal:string;event:string;item:string;payment:'Crédito'|'Débito'|'Pix'|'Dinheiro';status:'Aprovada'|'Cancelada'|'Pendente';value:number}
-
-const money=(v:number)=>v.toLocaleString('pt-BR',{style:'currency',currency:'BRL'})
-
-const terminalSeed:Terminal[]=[
- {id:'POS-001',name:'Bilheteria Principal',event:'SEM PARAR - EXPERIÊNCIA MÚSICA E NATUREZA',operator:'Ana Martins',status:'online',battery:92,lastSync:'Agora',sales:184,total:28460},
- {id:'POS-002',name:'Portão Norte',event:'IRON MAIDEN',operator:'Carlos Souza',status:'online',battery:76,lastSync:'Há 1 min',sales:132,total:21680},
- {id:'POS-003',name:'Bilheteria VIP',event:'Conferência Nacional',operator:'Marina Alves',status:'online',battery:64,lastSync:'Há 2 min',sales:96,total:15480},
- {id:'POS-004',name:'Caixa Externo',event:'SEM PARAR - EXPERIÊNCIA MÚSICA E NATUREZA',operator:'Paulo Lima',status:'offline',battery:18,lastSync:'Há 38 min',sales:41,total:6120},
-]
-const salesSeed:Sale[]=[
- {id:'#PDV-92841',time:'16:48',terminal:'POS-001',event:'SEM PARAR - EXPERIÊNCIA MÚSICA E NATUREZA',item:'Ingresso Inteira',payment:'Crédito',status:'Aprovada',value:180},
- {id:'#PDV-92840',time:'16:45',terminal:'POS-002',event:'IRON MAIDEN',item:'Pista Premium',payment:'Pix',status:'Aprovada',value:350},
- {id:'#PDV-92839',time:'16:42',terminal:'POS-003',event:'Conferência Nacional',item:'Lote 2',payment:'Débito',status:'Aprovada',value:220},
- {id:'#PDV-92838',time:'16:39',terminal:'POS-001',event:'SEM PARAR - EXPERIÊNCIA MÚSICA E NATUREZA',item:'Meia Entrada',payment:'Dinheiro',status:'Aprovada',value:90},
- {id:'#PDV-92837',time:'16:31',terminal:'POS-004',event:'SEM PARAR - EXPERIÊNCIA MÚSICA E NATUREZA',item:'Ingresso Inteira',payment:'Crédito',status:'Cancelada',value:180},
-]
-
-export default function POSPage({events,initialTab='overview',notify}:Props){
- const [tab,setTab]=useState<Tab>(initialTab)
- const [terminals,setTerminals]=useState(terminalSeed)
- const [sales,setSales]=useState(salesSeed)
- const [query,setQuery]=useState('')
- const [eventFilter,setEventFilter]=useState('Todos')
- const [closingDone,setClosingDone]=useState(false)
- const approved=sales.filter(s=>s.status==='Aprovada')
- const total=approved.reduce((a,b)=>a+b.value,0)
- const online=terminals.filter(t=>t.status==='online').length
- const paymentTotals=useMemo(()=>approved.reduce<Record<string,number>>((acc,s)=>{acc[s.payment]=(acc[s.payment]||0)+s.value;return acc},{}),[sales])
- const filteredSales=sales.filter(s=>(eventFilter==='Todos'||s.event===eventFilter)&&(`${s.id} ${s.terminal} ${s.event} ${s.item}`.toLowerCase().includes(query.toLowerCase())))
- const simulateSale=()=>{const sale:Sale={id:`#PDV-${92842+sales.length}`,time:new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}),terminal:'POS-001',event:events[0]?.title||'Evento',item:'Ingresso Inteira',payment:'Pix',status:'Aprovada',value:180};setSales(v=>[sale,...v]);notify('Venda presencial simulada com sucesso.')}
- const toggleTerminal=(id:string)=>{setTerminals(t=>t.map(x=>x.id===id?{...x,status:x.status==='online'?'offline':'online',lastSync:'Agora'}:x));notify('Status do terminal atualizado.')}
- const tabs:[Tab,string][]=[['overview','Visão Geral'],['terminals','Terminais'],['sales','Vendas Presenciais'],['closing','Fechamento de Caixa']]
- return <>
-  <div className="page-head pos-head"><div><p className="eyebrow">OPERAÇÃO PRESENCIAL</p><h1>Terminais POS</h1><p className="page-subtitle">Controle terminais, vendas presenciais e fechamento de caixa dos eventos.</p></div><div className="toolbar"><button data-perm="edit" className="secondary-btn" onClick={()=>notify('Sincronização solicitada para todos os terminais.')}><RotateCcw size={16}/>Sincronizar</button><button data-perm="create" className="primary-btn" onClick={simulateSale}><ShoppingCart size={16}/>Nova venda PDV</button></div></div>
-  <div className="finance-tabs">{tabs.map(([key,label])=><button key={key} className={tab===key?'active':''} onClick={()=>setTab(key)}>{label}</button>)}</div>
-
-  {tab==='overview'&&<>
-   <section className="pos-kpis">
-    <div className="card-surface pos-kpi"><span className="pos-kpi-icon blue"><CircleDollarSign/></span><div><small>Vendas hoje</small><strong>{money(total)}</strong><em>{approved.length} transações aprovadas</em></div></div>
-    <div className="card-surface pos-kpi"><span className="pos-kpi-icon green"><MonitorSmartphone/></span><div><small>Terminais online</small><strong>{online}/{terminals.length}</strong><em>{Math.round(online/terminals.length*100)}% disponíveis</em></div></div>
-    <div className="card-surface pos-kpi"><span className="pos-kpi-icon purple"><ReceiptText/></span><div><small>Ticket médio</small><strong>{money(total/Math.max(approved.length,1))}</strong><em>Venda presencial</em></div></div>
-    <div className="card-surface pos-kpi"><span className="pos-kpi-icon orange"><Clock3/></span><div><small>Última sincronização</small><strong>Agora</strong><em>3 terminais ativos</em></div></div>
-   </section>
-   <div className="pos-main-grid">
-    <section className="card-surface pos-panel"><div className="card-heading"><div><h2>Terminais em operação</h2><p>Status em tempo real da operação presencial.</p></div><button className="text-action" onClick={()=>setTab('terminals')}>Ver todos</button></div><div className="terminal-list">{terminals.map(t=><div className="terminal-row" key={t.id}><span className={`terminal-status-icon ${t.status}`}>{t.status==='online'?<Wifi/>:<WifiOff/>}</span><div className="terminal-main"><strong>{t.name}</strong><small>{t.id} · {t.operator}</small></div><div><small>Vendas</small><strong>{t.sales}</strong></div><div><small>Total</small><strong>{money(t.total)}</strong></div><span className={`finance-status ${t.status==='online'?'pago':'estornado'}`}>{t.status==='online'?'Online':'Offline'}</span></div>)}</div></section>
-    <section className="card-surface pos-panel"><div className="card-heading"><div><h2>Meios de pagamento</h2><p>Distribuição das vendas aprovadas.</p></div></div><div className="payment-list">{(['Crédito','Pix','Débito','Dinheiro'] as const).map((p,i)=>{const v=paymentTotals[p]||0;const pct=total?Math.round(v/total*100):0;return <div className="payment-item" key={p}><div><span className={`payment-icon p${i}`}>{p==='Pix'?<Smartphone/>:p==='Dinheiro'?<Banknote/>:<CreditCard/>}</span><span><b>{p}</b><small>{pct}% do total</small></span></div><strong>{money(v)}</strong><i><b style={{width:`${pct}%`}}/></i></div>})}</div></section>
-   </div>
-   <section className="card-surface pos-table-card"><div className="section-banner"><div><ReceiptText/><span><h2>Últimas vendas presenciais</h2><p>Transações mais recentes processadas nos terminais.</p></span></div><button className="text-action" onClick={()=>setTab('sales')}>Ver histórico</button></div><SalesTable rows={sales.slice(0,5)}/></section>
-  </>}
-
-  {tab==='terminals'&&<section className="card-surface pos-terminal-grid-wrap"><div className="section-banner"><div><MonitorSmartphone/><span><h2>Gerenciamento de terminais</h2><p>Monitore conexão, bateria, operador e volume de vendas.</p></span></div><span className="mini-badge">{online} ONLINE</span></div><div className="pos-terminal-grid">{terminals.map(t=><article className="terminal-card" key={t.id}><div className="terminal-card-top"><span className={`terminal-status-icon ${t.status}`}>{t.status==='online'?<Wifi/>:<WifiOff/>}</span><span className={`finance-status ${t.status==='online'?'pago':'estornado'}`}>{t.status==='online'?'Online':'Offline'}</span></div><h3>{t.name}</h3><p>{t.id} · {t.event}</p><div className="terminal-card-stats"><div><small>Operador</small><strong>{t.operator}</strong></div><div><small>Bateria</small><strong>{t.battery}%</strong></div><div><small>Vendas</small><strong>{t.sales}</strong></div><div><small>Total</small><strong>{money(t.total)}</strong></div></div><div className="terminal-card-footer"><small>Sync: {t.lastSync}</small><button data-perm="edit" className="secondary-btn compact-btn" onClick={()=>toggleTerminal(t.id)}>{t.status==='online'?'Desconectar':'Reconectar'}</button></div></article>)}</div></section>}
-
-  {tab==='sales'&&<><div className="card-surface pos-filterbar"><div className="search-box"><Search size={15}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Buscar pedido, terminal, evento..."/></div><select value={eventFilter} onChange={e=>setEventFilter(e.target.value)}><option>Todos</option>{events.map(e=><option key={e.id}>{e.title}</option>)}</select><button className="filter-icon-btn"><SlidersHorizontal size={15}/></button><button className="secondary-btn"><Printer size={15}/>Exportar</button></div><section className="card-surface pos-table-card"><div className="section-banner"><div><ShoppingCart/><span><h2>Vendas presenciais</h2><p>{filteredSales.length} transações encontradas.</p></span></div><div className="compact-metrics"><span>Total aprovado<b>{money(filteredSales.filter(s=>s.status==='Aprovada').reduce((a,b)=>a+b.value,0))}</b></span></div></div><SalesTable rows={filteredSales}/></section></>}
-
-  {tab==='closing'&&<div className="closing-layout"><section className="card-surface closing-card"><div className="section-banner"><div><LockKeyhole/><span><h2>Fechamento de caixa</h2><p>Consolidação do movimento dos terminais no turno atual.</p></span></div><span className={`finance-status ${closingDone?'pago':'pendente'}`}>{closingDone?'Fechado':'Em aberto'}</span></div><div className="closing-summary"><div><small>Início do turno</small><strong>26/08/2026 · 09:00</strong></div><div><small>Operadores</small><strong>4 operadores</strong></div><div><small>Transações</small><strong>{sales.length}</strong></div><div><small>Total vendido</small><strong>{money(total)}</strong></div></div><div className="closing-payments">{Object.entries(paymentTotals).map(([p,v])=><div key={p}><span>{p}</span><strong>{money(v)}</strong></div>)}</div><div className="closing-total"><span>Valor esperado em caixa</span><strong>{money(total)}</strong></div><div className="closing-actions"><button className="secondary-btn" onClick={()=>notify('Prévia do fechamento impressa.')}><Printer size={16}/>Imprimir prévia</button><button data-perm="edit" className="primary-btn" disabled={closingDone} onClick={()=>{setClosingDone(true);notify('Caixa fechado e enviado ao Financeiro.')}}><CheckCircle2 size={16}/>{closingDone?'Caixa fechado':'Confirmar fechamento'}</button></div></section><aside className="card-surface closing-side"><h2>Conciliação rápida</h2><div className="reconcile-ok"><CheckCircle2/><strong>Operação conciliada</strong><span>Os valores dos terminais conferem com as transações registradas.</span></div><div className="reconcile-line"><span>Vendas aprovadas</span><b>{approved.length}</b></div><div className="reconcile-line"><span>Canceladas</span><b>{sales.filter(s=>s.status==='Cancelada').length}</b></div><div className="reconcile-line"><span>Pendentes</span><b>{sales.filter(s=>s.status==='Pendente').length}</b></div><div className="reconcile-line"><span>Diferença</span><b className="money-positive">R$ 0,00</b></div></aside></div>}
- </>
+const METHOD: Record<PosSale['paymentMethod'], { label: string; icon: typeof CreditCard }> = {
+  credito: { label: 'Crédito', icon: CreditCard }, debito: { label: 'Débito', icon: CreditCard }, pix: { label: 'Pix', icon: Smartphone }, dinheiro: { label: 'Dinheiro', icon: Banknote },
 }
+const toCents = (v: string) => Math.round(Number(v.replace(/\./g, '').replace(',', '.')) * 100)
+const ago = (iso: string | null) => {
+  if (!iso) return 'nunca'
+  const min = Math.round((Date.now() - new Date(iso).getTime()) / 60000)
+  return min < 1 ? 'agora' : min < 60 ? `há ${min} min` : min < 1440 ? `há ${Math.round(min / 60)} h` : new Date(iso).toLocaleDateString('pt-BR')
+}
+const time = (iso: string) => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
 
-function SalesTable({rows}:{rows:Sale[]}){return <div className="table-wrap"><table className="data-table finance-table pos-sales-table"><thead><tr><th>Pedido</th><th>Horário</th><th>Terminal</th><th>Evento / Item</th><th>Pagamento</th><th>Status</th><th>Valor</th></tr></thead><tbody>{rows.map(s=><tr key={s.id}><td><strong>{s.id}</strong></td><td>{s.time}</td><td>{s.terminal}</td><td className="event-name-cell"><strong>{s.event}</strong><span className="table-subtitle">{s.item}</span></td><td>{s.payment}</td><td><span className={`finance-status ${s.status==='Aprovada'?'pago':s.status==='Cancelada'?'estornado':'pendente'}`}>{s.status==='Aprovada'?<CheckCircle2 size={11}/>:s.status==='Cancelada'?<XCircle size={11}/>:<Clock3 size={11}/>} {s.status}</span></td><td className={s.status==='Cancelada'?'money-negative':'money-positive'}>{money(s.value)}</td></tr>)}</tbody></table></div>}
+export default function POSPage({ events, initialTab = 'overview', notify, producerId, producerName }: Props) {
+  const pid = producerId ?? undefined
+  const [tab, setTab] = useState<Tab>(initialTab)
+  const [terminals, setTerminals] = useState<PosTerminal[]>([])
+  const [sales, setSales] = useState<PosSale[]>([])
+  const [closings, setClosings] = useState<PosClosing[]>([])
+  const [loading, setLoading] = useState(true)
+  const [busy, setBusy] = useState(false)
+  const [query, setQuery] = useState('')
+  const [eventFilter, setEventFilter] = useState('')
+  const [modal, setModal] = useState<null | 'sale' | 'terminal' | 'closing'>(null)
+  const [sale, setSale] = useState({ eventId: '', terminalId: '', amount: '', paymentMethod: 'pix' as PosSale['paymentMethod'] })
+  const [term, setTerm] = useState({ name: '', operatorName: '', eventId: '' })
+  const [closeEvent, setCloseEvent] = useState('')
+
+  useEffect(() => setTab(initialTab), [initialTab])
+  const load = () => Promise.all([getPosTerminals(pid), getPosSales(pid), getPosClosings(pid)])
+    .then(([t, s, c]) => { setTerminals(t); setSales(s); setClosings(c) })
+    .catch(e => notify(e.message)).finally(() => setLoading(false))
+  useEffect(() => { setLoading(true); load() }, [producerId])
+
+  const run = async (fn: () => Promise<unknown>, ok: string) => {
+    setBusy(true)
+    try { await fn(); notify(ok); await load(); return true } catch (e: any) { notify(e.message); return false } finally { setBusy(false) }
+  }
+
+  const open = sales.filter(s => s.closingId === null)
+  const approvedOpen = open.filter(s => s.status === 'aprovada')
+  const openTotal = approvedOpen.reduce((a, s) => a + s.amountCents, 0)
+  const online = terminals.filter(t => t.status === 'online')
+  const byMethod = useMemo(() => approvedOpen.reduce<Record<string, number>>((acc, s) => { acc[s.paymentMethod] = (acc[s.paymentMethod] || 0) + s.amountCents; return acc }, {}), [sales])
+  const lastSync = terminals.map(t => t.lastSyncAt).filter(Boolean).sort().pop() ?? null
+
+  const q = query.trim().toLowerCase()
+  const shownSales = sales.filter(s => (!eventFilter || String(s.eventId) === eventFilter) && (!q || `${s.code} ${s.terminal?.name} ${s.event?.title}`.toLowerCase().includes(q)))
+  const saleTerminals = online.filter(t => !sale.eventId || !t.eventId || String(t.eventId) === sale.eventId)
+  const closePreview = open.filter(s => !closeEvent || String(s.eventId) === closeEvent)
+
+  const openSale = () => {
+    const first = online[0]
+    setSale({ eventId: first?.eventId ? String(first.eventId) : String(events[0]?.id ?? ''), terminalId: first ? String(first.id) : '', amount: '', paymentMethod: 'pix' })
+    setModal('sale')
+  }
+  const submitSale = async (e: FormEvent) => {
+    e.preventDefault()
+    const cents = toCents(sale.amount)
+    if (!cents || cents <= 0) return notify('Informe um valor válido.')
+    if (await run(() => createPosSale({ amountCents: cents, paymentMethod: sale.paymentMethod, eventId: Number(sale.eventId), terminalId: Number(sale.terminalId) }), `Venda de ${money(cents)} registrada.`)) setModal(null)
+  }
+  const submitTerminal = async (e: FormEvent) => {
+    e.preventDefault()
+    if (await run(() => createPosTerminal({ name: term.name, operatorName: term.operatorName || undefined, eventId: term.eventId ? Number(term.eventId) : undefined, producerId: pid }), `Terminal ${term.name} cadastrado.`)) { setTerm({ name: '', operatorName: '', eventId: '' }); setModal(null) }
+  }
+  const submitClosing = async () => {
+    if (await run(() => closePosCash({ eventId: closeEvent ? Number(closeEvent) : undefined, producerId: pid }), 'Caixa fechado e enviado ao Financeiro.')) setModal(null)
+  }
+  const cancel = (s: PosSale) => { if (confirm(`Cancelar a venda ${s.code} de ${money(s.amountCents)}? O valor sai do saldo.`)) run(() => cancelPosSale(s.id), `Venda ${s.code} cancelada.`) }
+  const toggle = (t: PosTerminal) => run(() => setPosTerminalStatus(t.id, t.status === 'online' ? 'offline' : 'online'), `Terminal ${t.name} ${t.status === 'online' ? 'desligado' : 'online'}.`)
+
+  const SalesTable = ({ rows }: { rows: PosSale[] }) => (
+    <div className="table-scroll">
+      <table className="growth-table">
+        <thead><tr><th>Venda</th><th>Quando</th><th>Terminal</th><th>Evento</th><th>Pagamento</th><th>Status</th><th>Valor</th><th /></tr></thead>
+        <tbody>{rows.map(s => (
+          <tr key={s.id}>
+            <td><strong>{s.code}</strong>{s.closingId && <small className="phase13-cell-sub">caixa fechado</small>}</td>
+            <td>{time(s.createdAt)}</td>
+            <td>{s.terminal?.name ?? '—'}</td>
+            <td>{s.event?.title ?? '—'}</td>
+            <td>{METHOD[s.paymentMethod]?.label ?? s.paymentMethod}</td>
+            <td><span className={`status-badge ${s.status === 'aprovada' ? 'green' : 'gray'}`}>{s.status}</span></td>
+            <td><strong>{money(s.amountCents)}</strong></td>
+            <td><div className="row-actions">{s.status === 'aprovada' && !s.closingId && <button data-perm="edit" className="icon-action danger" title="Cancelar venda" disabled={busy} onClick={() => cancel(s)}><Ban size={14} /></button>}</div></td>
+          </tr>
+        ))}</tbody>
+      </table>
+    </div>
+  )
+
+  const tabs: [Tab, string][] = [['overview', 'Visão geral'], ['terminals', 'Terminais'], ['sales', 'Vendas'], ['closing', 'Fechamento de caixa']]
+
+  return (
+    <section className="growth-page">
+      <div className="growth-intro growth-actions">
+        <div><p className="eyebrow">OPERAÇÃO PRESENCIAL · {producerName.toUpperCase()}</p><h2>Terminais POS</h2><p>Terminais, vendas presenciais e fechamento de caixa. Cada venda entra no saldo do Financeiro na hora.</p></div>
+        <div className="page-actions">
+          <button data-perm="edit" className="btn secondary" disabled={busy || !terminals.length} onClick={() => run(() => syncPosTerminals(pid).then(r => r), 'Terminais online sincronizados.')}><RotateCcw size={16} /> Sincronizar</button>
+          <button data-perm="create" className="btn primary" disabled={!online.length} title={online.length ? '' : 'Nenhum terminal online'} onClick={openSale}><ShoppingCart size={16} /> Nova venda</button>
+        </div>
+      </div>
+
+      <div className="finance-tabs">{tabs.map(([k, l]) => <button key={k} className={tab === k ? 'active' : ''} onClick={() => setTab(k)}>{l}</button>)}</div>
+
+      {tab === 'overview' && <>
+        <div className="growth-kpis">
+          <Kpi label="Vendas em aberto" value={money(openTotal)} sub={`${approvedOpen.length} venda(s) desde o último fechamento`} icon={CircleDollarSign} />
+          <Kpi label="Terminais online" value={`${online.length}/${terminals.length}`} sub={terminals.length ? `${Math.round(online.length / terminals.length * 100)}% disponíveis` : 'Nenhum cadastrado'} icon={MonitorSmartphone} />
+          <Kpi label="Ticket médio" value={money(approvedOpen.length ? openTotal / approvedOpen.length : 0)} sub="Vendas em aberto" icon={ReceiptText} />
+          <Kpi label="Última sincronização" value={ago(lastSync)} sub={`${closings.length} fechamento(s) registrados`} icon={Clock3} />
+        </div>
+        <div className="pos-overview-grid">
+          <article className="growth-panel">
+            <div className="panel-head"><div><h3>Meios de pagamento</h3><p>Vendas aprovadas ainda não fechadas</p></div></div>
+            {(Object.keys(METHOD) as PosSale['paymentMethod'][]).map(m => {
+              const v = byMethod[m] || 0, pctv = openTotal ? Math.round(v / openTotal * 100) : 0, Icon = METHOD[m].icon
+              return <div className="pos-method" key={m}><Icon size={16} /><span>{METHOD[m].label}</span><div className="pos-bar"><i style={{ width: `${pctv}%` }} /></div><strong>{money(v)}</strong><small>{pctv}%</small></div>
+            })}
+          </article>
+          <article className="growth-panel">
+            <div className="panel-head"><div><h3>Terminais</h3><p>Status e última comunicação</p></div><button className="btn secondary" onClick={() => setTab('terminals')}>Ver todos</button></div>
+            {terminals.length ? terminals.slice(0, 5).map(t => (
+              <div className="pos-term-line" key={t.id}><span className={`pos-dot ${t.status}`} /><div><strong>{t.name}</strong><small>{t.event?.title ?? 'Qualquer evento'} · {ago(t.lastSyncAt)}</small></div><span className={`status-badge ${t.status === 'online' ? 'green' : 'gray'}`}>{t.status}</span></div>
+            )) : <p className="modal-hint">Nenhum terminal cadastrado.</p>}
+          </article>
+        </div>
+        <article className="growth-panel">
+          <div className="panel-head"><div><h3>Últimas vendas</h3><p>{loading ? 'Carregando...' : `${sales.length} venda(s) no total`}</p></div><button className="btn secondary" onClick={() => setTab('sales')}>Ver histórico</button></div>
+          {sales.length ? <SalesTable rows={sales.slice(0, 6)} /> : <Empty icon={ShoppingCart} title="Nenhuma venda ainda" text="Cadastre um terminal e registre a primeira venda presencial." />}
+        </article>
+      </>}
+
+      {tab === 'terminals' && (
+        <article className="growth-panel">
+          <div className="list-toolbar">
+            <div className="panel-head"><div><h3>Terminais</h3><p>{online.length} online de {terminals.length}</p></div></div>
+            <div className="page-actions"><button data-perm="create" className="btn primary" onClick={() => setModal('terminal')}><Plus size={16} /> Novo terminal</button></div>
+          </div>
+          {!terminals.length ? <Empty icon={MonitorSmartphone} title="Nenhum terminal" text="Cadastre os terminais (maquininhas) usados na bilheteria do evento."><button data-perm="create" className="btn primary" onClick={() => setModal('terminal')}><Plus size={16} /> Novo terminal</button></Empty> : (
+            <div className="pos-term-grid">{terminals.map(t => (
+              <div className={`pos-term-card ${t.status}`} key={t.id}>
+                <header><span className="pos-term-icon"><MonitorSmartphone size={20} /></span><div><strong>{t.name}</strong><small>{t.code}</small></div><span className={`status-badge ${t.status === 'online' ? 'green' : 'gray'}`}>{t.status}</span></header>
+                <dl><div><dt>Evento</dt><dd>{t.event?.title ?? 'Qualquer evento'}</dd></div><div><dt>Operador</dt><dd>{t.operatorName || '—'}</dd></div><div><dt>Vendas</dt><dd>{num(t._count?.transactions ?? 0)}</dd></div><div><dt>Sincronizado</dt><dd>{ago(t.lastSyncAt)}</dd></div></dl>
+                <button data-perm="edit" className="btn secondary" disabled={busy} onClick={() => toggle(t)}><Power size={15} /> {t.status === 'online' ? 'Desligar' : 'Colocar online'}</button>
+              </div>
+            ))}</div>
+          )}
+        </article>
+      )}
+
+      {tab === 'sales' && (
+        <article className="growth-panel">
+          <div className="list-toolbar">
+            <div className="panel-head"><div><h3>Vendas presenciais</h3><p>{shownSales.length} de {sales.length} venda(s)</p></div></div>
+            <div className="page-actions">
+              <label className="search-inline"><Search size={15} /><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Buscar venda, terminal, evento" /></label>
+              <select className="toolbar-select" value={eventFilter} onChange={e => setEventFilter(e.target.value)}><option value="">Todos os eventos</option>{events.map(e => <option key={e.id} value={e.id}>{e.title}</option>)}</select>
+            </div>
+          </div>
+          {shownSales.length ? <SalesTable rows={shownSales} /> : <Empty icon={ShoppingCart} title="Nenhuma venda encontrada" text="Ajuste a busca ou registre uma nova venda." />}
+        </article>
+      )}
+
+      {tab === 'closing' && <>
+        <article className="growth-panel">
+          <div className="list-toolbar">
+            <div className="panel-head"><div><h3>Caixa em aberto</h3><p>{open.length} venda(s) desde o último fechamento · {money(openTotal)} aprovados</p></div></div>
+            <div className="page-actions"><button data-perm="create" className="btn primary" disabled={!open.length} onClick={() => { setCloseEvent(''); setModal('closing') }}><LockKeyhole size={16} /> Fechar caixa</button></div>
+          </div>
+          {open.length ? <SalesTable rows={open} /> : <Empty icon={LockKeyhole} title="Caixa zerado" text="Não há vendas em aberto. Novas vendas aparecem aqui até o próximo fechamento." />}
+        </article>
+        <article className="growth-panel">
+          <div className="panel-head"><div><h3>Fechamentos</h3><p>Histórico dos caixas fechados</p></div></div>
+          {closings.length ? (
+            <div className="table-scroll"><table className="growth-table">
+              <thead><tr><th>Fechamento</th><th>Quando</th><th>Evento</th><th>Vendas</th><th>Por pagamento</th><th>Total</th></tr></thead>
+              <tbody>{closings.map(c => {
+                const by = JSON.parse(c.byMethodJson || '{}') as Record<string, number>
+                return <tr key={c.id}><td><strong>{c.code}</strong></td><td>{time(c.closedAt)}</td><td>{events.find(e => e.id === c.eventId)?.title ?? 'Todos'}</td><td>{c.salesCount}{c.cancelledCount ? <small className="phase13-cell-sub">{c.cancelledCount} cancelada(s)</small> : null}</td><td>{Object.entries(by).map(([m, v]) => `${METHOD[m as PosSale['paymentMethod']]?.label ?? m} ${money(v)}`).join(' · ') || '—'}</td><td><strong>{money(c.totalCents)}</strong></td></tr>
+              })}</tbody>
+            </table></div>
+          ) : <p className="modal-hint">Nenhum caixa fechado ainda.</p>}
+        </article>
+      </>}
+
+      <Modal open={modal === 'sale'} onClose={() => setModal(null)} title="Nova venda presencial" description="O valor entra no saldo do Financeiro assim que a venda é registrada." icon={ShoppingCart}
+        footer={<><button className="btn secondary" onClick={() => setModal(null)}>Cancelar</button><button className="btn primary" form="pos-sale" type="submit" disabled={busy || !sale.terminalId || !sale.eventId}>{busy ? 'Registrando...' : 'Registrar venda'}</button></>}>
+        <form id="pos-sale" className="modal-form-grid two" onSubmit={submitSale}>
+          <label className="wide">Evento<select required value={sale.eventId} onChange={e => setSale({ ...sale, eventId: e.target.value, terminalId: '' })}>{events.map(e => <option key={e.id} value={e.id}>{e.title}</option>)}</select></label>
+          <label className="wide">Terminal<select required value={sale.terminalId} onChange={e => setSale({ ...sale, terminalId: e.target.value })}><option value="">Escolha</option>{saleTerminals.map(t => <option key={t.id} value={t.id}>{t.name} ({t.code})</option>)}</select></label>
+          {!saleTerminals.length && <p className="modal-hint wide">Nenhum terminal online para este evento.</p>}
+          <label>Valor (R$)<input required inputMode="decimal" placeholder="0,00" value={sale.amount} onChange={e => setSale({ ...sale, amount: e.target.value })} /></label>
+          <label>Pagamento<select value={sale.paymentMethod} onChange={e => setSale({ ...sale, paymentMethod: e.target.value as PosSale['paymentMethod'] })}>{Object.entries(METHOD).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select></label>
+        </form>
+      </Modal>
+
+      <Modal open={modal === 'terminal'} onClose={() => setModal(null)} title="Novo terminal" description="O código do terminal é gerado automaticamente." icon={MonitorSmartphone}
+        footer={<><button className="btn secondary" onClick={() => setModal(null)}>Cancelar</button><button className="btn primary" form="pos-term" type="submit" disabled={busy}>{busy ? 'Salvando...' : 'Cadastrar terminal'}</button></>}>
+        <form id="pos-term" className="modal-form-grid two" onSubmit={submitTerminal}>
+          <label className="wide">Nome<input required minLength={2} placeholder="Ex.: Bilheteria principal" value={term.name} onChange={e => setTerm({ ...term, name: e.target.value })} /></label>
+          <label>Operador<input placeholder="Opcional" value={term.operatorName} onChange={e => setTerm({ ...term, operatorName: e.target.value })} /></label>
+          <label>Evento<select required={!pid} value={term.eventId} onChange={e => setTerm({ ...term, eventId: e.target.value })}><option value="">{pid ? 'Qualquer evento' : 'Escolha o evento'}</option>{events.map(e => <option key={e.id} value={e.id}>{e.title}</option>)}</select></label>
+        </form>
+      </Modal>
+
+      <Modal open={modal === 'closing'} onClose={() => setModal(null)} title="Fechar caixa" description="As vendas incluídas ficam trancadas: não podem mais ser canceladas." icon={LockKeyhole}
+        footer={<><button className="btn secondary" onClick={() => setModal(null)}>Cancelar</button><button className="btn primary" disabled={busy || !closePreview.length || (!pid && !closeEvent)} onClick={submitClosing}>{busy ? 'Fechando...' : 'Confirmar fechamento'}</button></>}>
+        <div className="modal-form-grid">
+          <label>Fechar<select value={closeEvent} onChange={e => setCloseEvent(e.target.value)}><option value="">{pid ? 'Todos os eventos' : 'Escolha o evento'}</option>{events.map(e => <option key={e.id} value={e.id}>{e.title}</option>)}</select></label>
+          <div className="pos-close-summary">
+            <div><span>Vendas aprovadas</span><strong>{closePreview.filter(s => s.status === 'aprovada').length}</strong></div>
+            <div><span>Canceladas</span><strong>{closePreview.filter(s => s.status !== 'aprovada').length}</strong></div>
+            <div><span>Total</span><strong>{money(closePreview.filter(s => s.status === 'aprovada').reduce((a, s) => a + s.amountCents, 0))}</strong></div>
+          </div>
+        </div>
+      </Modal>
+    </section>
+  )
+}

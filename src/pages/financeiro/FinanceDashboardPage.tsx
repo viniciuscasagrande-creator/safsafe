@@ -13,6 +13,8 @@ import {
 } from '../../data/finance'
 
 type Props = {
+  /** Abre o pedido de repasse real (janela única do App). */
+  onRequestPayout: () => void
   events: EventItem[]
   notify: (message: string) => void
   onNavigate?: (page: any) => void
@@ -21,7 +23,7 @@ type Props = {
 const brl = (v: number) =>
   new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v)
 
-export default function FinanceDashboardPage({ events, notify, onNavigate }: Props) {
+export default function FinanceDashboardPage({ events, notify, onNavigate, onRequestPayout }: Props) {
   const [tier, setTier] = useState<SystemTier>('advanced')
   const [selectedEventId, setSelectedEventId] = useState<string>('all')
   const [period, setPeriod] = useState<string>('30d')
@@ -206,7 +208,7 @@ export default function FinanceDashboardPage({ events, notify, onNavigate }: Pro
             <button data-perm="edit" className="tool-btn secondary-highlight" onClick={() => setShowAdvanceModal(true)} title="Simular Antecipação">
               <Zap size={15} /> Antecipar
             </button>
-            <button data-perm="create" className="primary-btn" onClick={() => setShowPayoutModal(true)}>
+            <button data-perm="create" className="primary-btn" onClick={() => onRequestPayout()}>
               <Plus size={16} /> Solicitar Repasse
             </button>
           </div>
@@ -480,7 +482,7 @@ export default function FinanceDashboardPage({ events, notify, onNavigate }: Pro
             )}
 
             {activeTab === 'payouts' && (
-              <button data-perm="create" className="primary-btn compact-btn" onClick={() => setShowPayoutModal(true)}>
+              <button data-perm="create" className="primary-btn compact-btn" onClick={() => onRequestPayout()}>
                 <Plus size={14} /> Solicitar Novo Repasse
               </button>
             )}
@@ -657,126 +659,6 @@ export default function FinanceDashboardPage({ events, notify, onNavigate }: Pro
         )}
       </section>
 
-      {/* Modal: Solicitar Repasse Bancário */}
-      {showPayoutModal && (
-        <div className="utm-modal-backdrop" onClick={() => setShowPayoutModal(false)}>
-          <div className="utm-modal-card wide" onClick={e => e.stopPropagation()}>
-            <div className="utm-modal-head">
-              <div>
-                <span className="eyebrow">TRANSFERÊNCIA BANCÁRIA</span>
-                <h3>Solicitar Novo Repasse</h3>
-                <p>Transferência dos valores liberados de vendas para a conta bancária cadastrada.</p>
-              </div>
-              <button className="icon-action" onClick={() => setShowPayoutModal(false)}>
-                <X size={18} />
-              </button>
-            </div>
-
-            <form onSubmit={handleRequestPayout}>
-              <div className="modal-form-grid">
-                <label>
-                  Evento Elegível *
-                  <select
-                    value={payoutForm.eventId}
-                    onChange={e => setPayoutForm({ ...payoutForm, eventId: Number(e.target.value) })}
-                    required
-                  >
-                    {events.map(ev => (
-                      <option key={ev.id} value={ev.id}>{ev.title} (ID.{ev.code})</option>
-                    ))}
-                  </select>
-                </label>
-
-                <label>
-                  Conta Bancária de Destino *
-                  <select
-                    value={payoutForm.bankAccountId}
-                    onChange={e => {
-                      const bId = Number(e.target.value)
-                      const b = bankAccounts.find(x => x.id === bId)
-                      setPayoutForm({
-                        ...payoutForm,
-                        bankAccountId: bId,
-                        pixKey: b?.pixKey || ''
-                      })
-                    }}
-                    required
-                  >
-                    {bankAccounts.map(b => (
-                      <option key={b.id} value={b.id}>
-                        {b.bankName} — Ag. {b.agency} / C.C {b.accountNumber} ({b.holderName})
-                      </option>
-                    ))}
-                  </select>
-                </label>
-
-                <label>
-                  Forma de Recebimento *
-                  <div className="radio-pills">
-                    <button
-                      type="button"
-                      className={`radio-pill ${payoutForm.method === 'PIX' ? 'active' : ''}`}
-                      onClick={() => setPayoutForm({ ...payoutForm, method: 'PIX' })}
-                    >
-                      <Zap size={14} /> PIX (Liquidação Instantânea)
-                    </button>
-                    <button
-                      type="button"
-                      className={`radio-pill ${payoutForm.method === 'TED' ? 'active' : ''}`}
-                      onClick={() => setPayoutForm({ ...payoutForm, method: 'TED' })}
-                    >
-                      <Landmark size={14} /> TED Tradicional (Mesmo dia útil)
-                    </button>
-                  </div>
-                </label>
-
-                <label>
-                  Valor a Transferir (R$) *
-                  <div className="input-money-wrap">
-                    <span>R$</span>
-                    <input
-                      type="number"
-                      step="0.01"
-                      min="100.00"
-                      max={availableBalance}
-                      value={payoutForm.amount}
-                      onChange={e => setPayoutForm({ ...payoutForm, amount: e.target.value })}
-                      required
-                    />
-                  </div>
-                  <small style={{ color: '#64748b', marginTop: '4px', display: 'block' }}>
-                    Saldo disponível para este saque: <b>{brl(availableBalance)}</b>
-                  </small>
-                </label>
-              </div>
-
-              <div className="payout-summary-box">
-                <div className="payout-summary-row">
-                  <span>Valor Solicitado (Bruto)</span>
-                  <strong>{brl(parseFloat(payoutForm.amount) || 0)}</strong>
-                </div>
-                <div className="payout-summary-row">
-                  <span>Taxa de Transferência Bancária</span>
-                  <strong style={{ color: '#10B981' }}>R$ 0,00 (Gratuito)</strong>
-                </div>
-                <div className="payout-summary-row total">
-                  <span>Valor Líquido a Receber</span>
-                  <strong>{brl(parseFloat(payoutForm.amount) || 0)}</strong>
-                </div>
-              </div>
-
-              <div className="utm-modal-actions">
-                <button type="button" className="btn secondary" onClick={() => setShowPayoutModal(false)}>
-                  Cancelar
-                </button>
-                <button data-perm="edit" type="submit" className="btn primary">
-                  <Banknote size={15} /> Confirmar Solicitação de Repasse
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
 
       {/* Modal: Simular Antecipação de Receitas */}
       {showAdvanceModal && (

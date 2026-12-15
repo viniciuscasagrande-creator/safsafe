@@ -4,11 +4,11 @@ import { cashFlow, payouts, transactions, type FinancialTransaction } from '../.
 import type { EventItem } from '../../data/events'
 
 type FinanceTab = 'overview' | 'sales' | 'payouts' | 'cashflow' | 'statement'
-type Props = { events: EventItem[]; initialTab?: FinanceTab; notify: (message: string) => void }
+type Props = { events: EventItem[]; initialTab?: FinanceTab; notify: (message: string) => void; onRequestPayout: () => void }
 
 const money=(v:number)=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(v)
 
-export default function FinancePage({events,initialTab='overview',notify}:Props){
+export default function FinancePage({events,initialTab='overview',notify,onRequestPayout}:Props){
   const [tab,setTab]=useState<FinanceTab>(initialTab)
   const [query,setQuery]=useState('')
   const [event,setEvent]=useState('Todos os eventos')
@@ -49,7 +49,7 @@ export default function FinancePage({events,initialTab='overview',notify}:Props)
 
     {tab==='sales'&&<section className="card-surface"><div className="section-banner"><div><ReceiptText size={21}/><div><h2>Vendas e recebimentos</h2><p>Controle financeiro dos pedidos aprovados, pendentes e estornados.</p></div></div><div className="compact-metrics"><span><b>{money(148750)}</b> faturamento</span><span><b>428</b> pedidos</span><span><b>{money(347.55)}</b> ticket médio</span></div></div><TransactionsTable rows={tx.filter(t=>t.type==='Venda'||t.type==='Estorno')}/></section>}
 
-    {tab==='payouts'&&<section className="card-surface"><div className="section-banner"><div><Landmark size={21}/><div><h2>Repasses</h2><p>Valores disponíveis, agendados, em processamento e pagos.</p></div></div><button data-perm="create" className="primary-btn compact-btn" onClick={()=>notify('Solicitação de repasse simulada com sucesso.')}><Banknote size={15}/>Novo repasse</button></div><PayoutTable notify={notify}/></section>}
+    {tab==='payouts'&&<section className="card-surface"><div className="section-banner"><div><Landmark size={21}/><div><h2>Repasses</h2><p>Valores disponíveis, agendados, em processamento e pagos.</p></div></div><button data-perm="create" className="primary-btn compact-btn" onClick={onRequestPayout}><Banknote size={15}/>Novo repasse</button></div><PayoutTable notify={notify}/></section>}
 
     {tab==='cashflow'&&<div className="finance-grid-main cashflow-layout"><section className="card-surface finance-chart-card"><div className="card-heading"><div><h2>Fluxo de Caixa</h2><p>Entradas e saídas consolidadas</p></div><span className="mini-badge">7 dias</span></div><CashFlowChart large/></section><section className="card-surface cash-summary"><h2>Resumo do período</h2><div><ArrowDownLeft/><span>Entradas<strong>{money(cashFlow.reduce((a,b)=>a+b.entry,0))}</strong></span></div><div><ArrowUpRight/><span>Saídas<strong>{money(cashFlow.reduce((a,b)=>a+b.exit,0))}</strong></span></div><div className="net-result"><span>Resultado líquido</span><strong>{money(cashFlow.reduce((a,b)=>a+b.entry-b.exit,0))}</strong></div></section></div>}
 

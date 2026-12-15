@@ -325,3 +325,32 @@ export type SecurityPolicy={passwordMinLength:number;passwordRequireMixed:boolea
 export const getSecurity=()=>request<{policy:SecurityPolicy;passwordRule:string}>('/security')
 export const saveSecurity=(policy:SecurityPolicy)=>request<{policy:SecurityPolicy;passwordRule:string}>('/security',{method:'PUT',body:JSON.stringify(policy)})
 export const unlockUser=(id:number)=>request<AppUser>(`/users/${id}/unlock`,{method:'POST'})
+
+// ===== Repasses =====
+export type Payout={id:number;code:string;amountCents:number;status:'solicitado'|'aprovado'|'pago'|'rejeitado'|'cancelado';bankAccount:string|null;notes:string|null;requestedAt:string;paidAt:string|null;producerId:number;producer?:{name:string}}
+export type FinanceBalance={entriesCents:number;exitsCents:number;pendingCents:number;balanceCents:number}
+export const getBalance=(producerId?:number)=>request<FinanceBalance>(`/finance/balance${qs({producerId})}`)
+export const getPayouts=(producerId?:number)=>request<Payout[]>(`/finance/payouts${qs({producerId})}`)
+export const createPayout=(body:{amountCents:number;bankAccount?:string;notes?:string;producerId?:number})=>request<Payout>('/finance/payouts',{method:'POST',body:JSON.stringify(body)})
+export const setPayoutStatus=(id:number,status:Payout['status'],notes?:string)=>request<Payout>(`/finance/payouts/${id}`,{method:'PATCH',body:JSON.stringify({status,notes})})
+
+// ===== PDV =====
+export type PosTerminal={id:number;code:string;name:string;status:'online'|'offline'|'bloqueado';operatorName:string|null;lastSyncAt:string|null;producerId:number;eventId:number|null;event?:{id:number;title:string}|null;_count?:{transactions:number}}
+export type PosSale={id:number;code:string;amountCents:number;paymentMethod:'credito'|'debito'|'pix'|'dinheiro';status:'aprovada'|'cancelada';eventId:number;terminalId:number;closingId:number|null;createdAt:string;terminal?:{code:string;name:string};event?:{id:number;title:string}}
+export type PosClosing={id:number;code:string;totalCents:number;salesCount:number;cancelledCount:number;byMethodJson:string;notes:string|null;eventId:number|null;closedAt:string}
+export const getPosTerminals=(producerId?:number)=>request<PosTerminal[]>(`/pos/terminals${qs({producerId})}`)
+export const createPosTerminal=(body:{name:string;operatorName?:string;eventId?:number;producerId?:number})=>request<PosTerminal>('/pos/terminals',{method:'POST',body:JSON.stringify(body)})
+export const setPosTerminalStatus=(id:number,status:PosTerminal['status'])=>request<PosTerminal>(`/pos/terminals/${id}/status`,{method:'PATCH',body:JSON.stringify({status})})
+export const syncPosTerminals=(producerId?:number)=>request<{synced:number}>(`/pos/terminals/sync${qs({producerId})}`,{method:'POST'})
+export const getPosSales=(producerId?:number)=>request<PosSale[]>(`/pos/transactions${qs({producerId})}`)
+export const createPosSale=(body:{amountCents:number;paymentMethod:PosSale['paymentMethod'];eventId:number;terminalId:number})=>request<PosSale>('/pos/transactions',{method:'POST',body:JSON.stringify(body)})
+export const cancelPosSale=(id:number)=>request<PosSale>(`/pos/transactions/${id}/cancel`,{method:'POST'})
+export const getPosClosings=(producerId?:number)=>request<PosClosing[]>(`/pos/closings${qs({producerId})}`)
+export const closePosCash=(body:{eventId?:number;producerId?:number;notes?:string})=>request<PosClosing>('/pos/closings',{method:'POST',body:JSON.stringify(body)})
+
+// ===== Lotes =====
+export type LotRow={id:number;name:string;sector:string|null;priceCents:number;capacity:number;sold:number;status:string;startsAt:string|null;endsAt:string|null;eventId:number;producerId:number}
+export const getEventLots=(eventId:number)=>request<LotRow[]>(`/lots${qs({eventId})}`)
+export const createLot=(body:{name:string;sector?:string;priceCents:number;capacity:number;status?:string;startsAt?:string;endsAt?:string;eventId:number})=>request<LotRow>('/lots',{method:'POST',body:JSON.stringify(body)})
+export const updateLot=(id:number,body:Partial<{name:string;sector:string;priceCents:number;capacity:number;status:string;startsAt:string;endsAt:string}>)=>request<LotRow>(`/lots/${id}`,{method:'PUT',body:JSON.stringify(body)})
+export const deleteLot=(id:number)=>request<void>(`/lots/${id}`,{method:'DELETE'})

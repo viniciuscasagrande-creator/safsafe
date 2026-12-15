@@ -48,6 +48,7 @@ model Producer {
   affiliates            Affiliate[]
   segments              Segment[]
   audiences             Audience[]
+  posClosings   PosClosing[]
 }
 
 model User {
@@ -272,15 +273,18 @@ model PosTransaction {
   eventId       Int
   terminalId    Int
   orderId       Int?        @unique
+  closingId     Int?
   producer      Producer    @relation(fields: [producerId], references: [id])
   event         Event       @relation(fields: [eventId], references: [id])
   terminal      PosTerminal @relation(fields: [terminalId], references: [id])
+  closing       PosClosing? @relation(fields: [closingId], references: [id])
   order         Order?      @relation(fields: [orderId], references: [id])
   createdAt     DateTime    @default(now())
 
   @@index([producerId])
   @@index([eventId])
   @@index([terminalId])
+  @@index([closingId])
 }
 
 model Payout {
@@ -884,4 +888,23 @@ model SecurityPolicy {
   lockoutAttempts      Int      @default(5)
   lockoutMinutes       Int      @default(15)
   updatedAt            DateTime @updatedAt
+}
+
+// Fechamento de caixa do PDV: consolida as vendas ainda abertas de uma produtora (e evento, se informado).
+model PosClosing {
+  id            Int              @id @default(autoincrement())
+  code          String           @unique
+  totalCents    Int
+  salesCount    Int
+  cancelledCount Int             @default(0)
+  byMethodJson  String
+  notes         String?
+  producerId    Int
+  eventId       Int?
+  closedById    Int?
+  closedAt      DateTime         @default(now())
+  producer      Producer         @relation(fields: [producerId], references: [id])
+  transactions  PosTransaction[]
+
+  @@index([producerId])
 }
