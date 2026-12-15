@@ -168,8 +168,9 @@ body { background: var(--ds-bg); color: var(--ds-text); -webkit-font-smoothing: 
 }
 .app-shell .scope-pill::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: #6366f1; box-shadow: 0 0 0 3px rgba(99, 102, 241, .18); }
 .app-shell .phase6-content { background: var(--ds-bg); }
-.app-shell .phase6-content > * { animation: ds-page-in .35s var(--ds-ease) both; }
-@keyframes ds-page-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.app-shell .phase6-content > * { animation: ds-page-in .35s var(--ds-ease) backwards; }
+@keyframes ds-page-in { from { opacity: 0; } to { opacity: 1; } }
+/* Só opacidade: transform no conteúdo prenderia modais fixed (legados) dentro dele */
 .app-shell .app-footer { background: transparent; border-top: 1px solid var(--ds-border); color: var(--ds-text-3); }
 
 /* ---------- Superfícies: painéis e cartões ---------- */
@@ -208,25 +209,25 @@ body { background: var(--ds-bg); color: var(--ds-text); -webkit-font-smoothing: 
 .app-shell .growth-kpi small { color: var(--ds-text-3); font-weight: 600; }
 
 /* Cartões de módulo (Hubs) */
-.app-shell .module-card-grid { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
-.app-shell .finance-module-card {
+.app-shell :is(.module-card-grid, .support-hub-grid) { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+.app-shell :is(.finance-module-card, .support-hub-card) {
   grid-template-columns: 48px minmax(0, 1fr); min-height: 104px; padding: 18px;
   transition: transform .22s var(--ds-ease), box-shadow .22s var(--ds-ease), border-color .22s;
 }
-.app-shell .finance-module-card::before {
+.app-shell :is(.finance-module-card, .support-hub-card)::before {
   content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none;
   background: var(--ds-gradient); opacity: 0; transition: opacity .22s;
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
 }
-.app-shell .finance-module-card:hover { transform: translateY(-3px); box-shadow: var(--ds-shadow-md); border-color: transparent; }
-.app-shell .finance-module-card:hover::before { opacity: 1; }
-.app-shell .module-card-icon {
+.app-shell :is(.finance-module-card, .support-hub-card):hover { transform: translateY(-3px); box-shadow: var(--ds-shadow-md); border-color: transparent; }
+.app-shell :is(.finance-module-card, .support-hub-card):hover::before { opacity: 1; }
+.app-shell :is(.module-card-icon, .support-hub-icon) {
   width: 48px; height: 48px; border-radius: 14px; color: #fff; background: var(--ds-gradient);
   box-shadow: 0 8px 20px -8px rgba(79, 70, 229, .6);
 }
 .app-shell .remarketing-card .module-card-icon { background: linear-gradient(135deg, #7c3aed, #c026d3); color: #fff; box-shadow: 0 8px 20px -8px rgba(192, 38, 211, .55); }
-.app-shell .finance-module-card strong { font-size: 14.5px; font-weight: 800; color: var(--ds-text); }
-.app-shell .finance-module-card small { color: var(--ds-text-2); font-size: 12.5px; }
+.app-shell :is(.finance-module-card, .support-hub-card) strong { font-size: 14.5px; font-weight: 800; color: var(--ds-text); }
+.app-shell :is(.finance-module-card, .support-hub-card) small { color: var(--ds-text-2); font-size: 12.5px; }
 
 /* Contexto (filtro de produtora/evento) */
 .app-shell .growth-context { padding: 12px 16px; background: linear-gradient(180deg, #fff, var(--ds-surface-2)); }
@@ -234,19 +235,16 @@ body { background: var(--ds-bg); color: var(--ds-text); -webkit-font-smoothing: 
 
 /* ---------- Formulários ---------- */
 .app-shell .phase12-form label { color: var(--ds-text-2); font-weight: 700; font-size: 12px; }
-.app-shell input:not([type=checkbox]):not([type=radio]),
-.app-shell select,
-.app-shell textarea {
+.app-shell :is(.phase12-form, .modal-form-grid, .growth-context, .context-form-grid, .utm-event-picker, .finance-header-controls, .ds-modal-body, .integration-editor-card) :is(input:not([type=checkbox]):not([type=radio]), select, textarea) {
   border: 1px solid var(--ds-border-strong); border-radius: 10px; background: #fff; color: var(--ds-text);
   transition: border-color .18s, box-shadow .18s;
 }
 .app-shell .global-search input, .app-shell .nav-filter input { border: 0; background: transparent; }
 .app-shell .global-search input { color: #fff; }
-.app-shell input:not([type=checkbox]):not([type=radio]):hover, .app-shell select:hover, .app-shell textarea:hover { border-color: #b8c3d4; }
-.app-shell input:not([type=checkbox]):not([type=radio]):focus, .app-shell select:focus, .app-shell textarea:focus {
+.app-shell :is(.phase12-form, .modal-form-grid, .growth-context, .context-form-grid, .utm-event-picker, .finance-header-controls, .ds-modal-body, .integration-editor-card) :is(input:not([type=checkbox]):not([type=radio]), select, textarea):hover { border-color: #b8c3d4; }
+.app-shell :is(.phase12-form, .modal-form-grid, .growth-context, .context-form-grid, .utm-event-picker, .finance-header-controls, .ds-modal-body, .integration-editor-card) :is(input:not([type=checkbox]):not([type=radio]), select, textarea):focus {
   outline: 0; border-color: #818cf8; box-shadow: var(--ds-ring);
 }
-.app-shell .global-search input:focus, .app-shell .nav-filter input:focus { box-shadow: none; }
 .app-shell input[type=checkbox], .app-shell input[type=radio] { accent-color: var(--ds-primary-2); }
 
 /* ---------- Botões ---------- */
@@ -471,3 +469,101 @@ body { background: var(--ds-bg); color: var(--ds-text); -webkit-font-smoothing: 
   background-color: rgba(30, 41, 59, .7); color: #e2e8f0; border: 1px solid rgba(148, 163, 184, .22);
 }
 .app-shell .global-topbar .producer-switch option { color: #0f172a; background: #fff; }
+
+/* ==========================================================================
+   Telas legadas (Financeiro, Contabilidade, Eventos, SAC) no padrão novo
+   ========================================================================== */
+.app-shell .phase6-content, .app-shell .finance-dashboard-wrapper, .app-shell .finance-table-section { min-width: 0; }
+.app-shell .finance-kpis-grid { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+
+.app-shell :is(.finance-header-section, .finance-kpi-card, .finance-table-section, .card-surface) {
+  border: 1px solid var(--ds-border); border-radius: var(--ds-radius-lg); box-shadow: var(--ds-shadow-sm); background: var(--ds-surface);
+}
+.app-shell .finance-kpi-card { transition: transform .22s var(--ds-ease), box-shadow .22s var(--ds-ease), border-color .22s; }
+.app-shell .finance-kpi-card:hover { transform: translateY(-2px); box-shadow: var(--ds-shadow-md); border-color: var(--ds-border-strong); }
+.app-shell .kpi-icon-wrap { border-radius: 12px; }
+.app-shell .kpi-value { letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+
+/* Botões legados */
+.app-shell :is(.tool-btn, .primary-btn, .secondary-btn) {
+  height: 40px; border-radius: 10px; font-size: 13.5px; font-weight: 700; padding: 0 14px;
+  transition: transform .15s var(--ds-ease), box-shadow .2s var(--ds-ease), border-color .2s, background .2s, color .2s;
+}
+.app-shell .primary-btn { background: var(--ds-gradient); border-color: transparent; box-shadow: 0 6px 16px -8px rgba(79, 70, 229, .75); }
+.app-shell .primary-btn:hover { background: var(--ds-gradient); filter: brightness(1.06); box-shadow: 0 10px 22px -8px rgba(79, 70, 229, .85); }
+.app-shell :is(.tool-btn, .secondary-btn) { background: #fff; border: 1px solid var(--ds-border-strong); color: var(--ds-text); box-shadow: var(--ds-shadow-xs); }
+.app-shell :is(.tool-btn, .secondary-btn):hover { border-color: #a5b4fc; color: var(--ds-primary-2); }
+.app-shell .tool-btn.secondary-highlight { background: var(--ds-warning-soft); color: #92400e; border-color: #fcd34d; }
+.app-shell :is(.tool-btn, .primary-btn, .secondary-btn):active { transform: translateY(1px); }
+.app-shell .finance-header-section .btn { height: 40px; font-size: 13.5px; border-radius: 10px; padding: 0 14px; display: inline-flex; align-items: center; gap: 7px; }
+
+/* Busca e filtros com ícone: o contorno fica no invólucro */
+.app-shell :is(.small-search, .type-filter-select) {
+  height: 40px; border-radius: 10px; border: 1px solid var(--ds-border-strong); background: #fff; transition: border-color .18s, box-shadow .18s;
+}
+.app-shell :is(.small-search, .type-filter-select):focus-within { border-color: #818cf8; box-shadow: var(--ds-ring); }
+.app-shell :is(.small-search, .type-filter-select) :is(input, select) { border: 0 !important; box-shadow: none !important; background: transparent !important; min-height: 0; font-size: 13px; }
+
+/* Tabelas legadas */
+.app-shell .lots-table-wrap { border: 1px solid var(--ds-border); border-radius: var(--ds-radius); }
+.app-shell .lots-table th { position: sticky; top: 0; z-index: 1; background: var(--ds-surface-2); color: var(--ds-text-3); font-weight: 800; letter-spacing: .08em; }
+.app-shell .lots-table td { border-top-color: #f1f4f8; }
+.app-shell .lots-table tbody tr { transition: background .15s; }
+.app-shell .lots-table tbody tr:hover { background: #fafbff; }
+.app-shell .table-header-tabs { border-bottom-color: var(--ds-border); }
+
+/* Modais legados (utm-modal-*): mesmo visual do Modal novo */
+.app-shell .utm-modal-backdrop { background: rgba(15, 23, 42, .5); backdrop-filter: blur(6px); z-index: 1000; animation: ds-fade .18s ease both; }
+.app-shell .utm-modal-card {
+  background: #fff; color: var(--ds-text); border: 1px solid var(--ds-border); border-radius: 18px;
+  box-shadow: 0 30px 80px -20px rgba(15, 23, 42, .45); max-height: calc(100vh - 40px); overflow-y: auto;
+  animation: ds-pop .22s var(--ds-ease) both;
+}
+.app-shell .utm-modal-head { border-bottom: 1px solid var(--ds-border); }
+.app-shell .utm-modal-head h3 { color: var(--ds-text); font-size: 17px; letter-spacing: -.01em; }
+.app-shell .utm-modal-head p { color: var(--ds-text-3); font-size: 12.5px; }
+.app-shell .utm-modal-head button { color: var(--ds-text-3); border-radius: 8px; }
+.app-shell .utm-modal-head button:hover { background: var(--ds-surface-2); color: var(--ds-text); }
+.app-shell .utm-modal-card label, .app-shell .utm-modal-card label > span { color: var(--ds-text-2); }
+.app-shell .utm-modal-card :is(input:not([type=checkbox]):not([type=radio]), select, textarea) {
+  background: #fff; color: var(--ds-text); border: 1px solid var(--ds-border-strong); border-radius: 10px; min-height: 40px;
+}
+.app-shell .utm-modal-card :is(input, select, textarea):focus { border-color: #818cf8; box-shadow: var(--ds-ring); outline: 0; }
+.app-shell .utm-modal-actions { border-top: 1px solid var(--ds-border); padding-top: 14px; }
+.app-shell .utm-order-detail-item { background: var(--ds-surface-2); border-color: var(--ds-border); }
+.app-shell .utm-order-detail-item span { color: var(--ds-text-3); }
+.app-shell .utm-order-detail-item strong { color: var(--ds-text); }
+
+/* Topo: nunca passar da largura útil (evita barra horizontal) */
+.app-shell .global-topbar { grid-template-columns: 285px minmax(0, 1fr) auto; }
+.app-shell .global-topbar > * { min-width: 0; }
+.app-shell .global-topbar .global-search { width: min(588px, 100%); }
+html, body { overflow-x: clip; }
+/* Indicadores do Financeiro com 5 colunas fixas no código: quebram conforme a largura */
+.app-shell .finance-kpis-grid[style] { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)) !important; }
+
+/* SAC */
+.app-shell .support-hub-grid { display: grid; }
+.app-shell .support-hub-card {
+  position: relative; display: grid; align-items: center; gap: 14px; text-align: left; cursor: pointer;
+  background: var(--ds-surface); border: 1px solid var(--ds-border); border-radius: var(--ds-radius-lg); box-shadow: var(--ds-shadow-sm);
+}
+.app-shell .support-hub-card strong, .app-shell .support-hub-card small { display: block; }
+.app-shell .support-hub-card small { margin-top: 3px; line-height: 1.45; }
+.app-shell .support-hub-icon { display: grid; place-items: center; }
+.app-shell .support-hub-icon svg { width: 22px; height: 22px; }
+.app-shell :is(.support-kpis > article, .sla-card, .integration-card, .knowledge-grid > article) {
+  background: var(--ds-surface); border: 1px solid var(--ds-border); border-radius: var(--ds-radius-lg); box-shadow: var(--ds-shadow-sm);
+  transition: transform .22s var(--ds-ease), box-shadow .22s var(--ds-ease), border-color .22s;
+}
+.app-shell :is(.support-kpis > article, .sla-card, .integration-card, .knowledge-grid > article):hover { transform: translateY(-2px); box-shadow: var(--ds-shadow-md); border-color: var(--ds-border-strong); }
+.app-shell .support-kpis > article strong { letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.app-shell .itil-grid > span { border-radius: 999px; background: var(--ds-primary-soft, #eef2ff); color: var(--ds-primary-2); border: 1px solid #e0e7ff; }
+/* Campo de valor com prefixo R$ (modais do Financeiro) */
+.app-shell .input-money-wrap {
+  display: flex; align-items: center; background: #fff; border: 1px solid var(--ds-border-strong); border-radius: 10px; overflow: hidden;
+  transition: border-color .18s, box-shadow .18s;
+}
+.app-shell .input-money-wrap:focus-within { border-color: #818cf8; box-shadow: var(--ds-ring); }
+.app-shell .input-money-wrap > span { align-self: stretch; display: grid; place-items: center; padding: 0 12px; background: var(--ds-surface-2); color: var(--ds-text-2); font-weight: 800; border-right: 1px solid var(--ds-border); }
+.app-shell .utm-modal-card .input-money-wrap input { border: 0 !important; box-shadow: none !important; border-radius: 0; background: transparent; }

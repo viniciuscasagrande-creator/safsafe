@@ -238,6 +238,11 @@ export default function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setPaletteOpen(o => !o) }
+      // Modais legados (utm-modal-*) fecham pelo clique no fundo; Esc faz o mesmo.
+      if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('.ds-modal-backdrop, .ds-palette-backdrop')) {
+        const legacy = document.querySelectorAll<HTMLElement>('.utm-modal-backdrop')
+        legacy[legacy.length - 1]?.click()
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
