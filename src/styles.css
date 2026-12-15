@@ -1154,3 +1154,10 @@ body{background:#f2f5f9}.app-shell{min-height:100%;display:grid;grid-template-co
   border: 1px solid #BFDBFE;
 }
 
+
+.page-loading {
+  padding: 48px 24px;
+  text-align: center;
+  color: var(--muted, #6b7280);
+  font-size: 14px;
+}

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { Suspense, lazy, useEffect, useMemo, useState } from 'react'
 import Header from './components/layout/Header'
 import ModuleSidebar, { type ModuleKey, type PageKey } from './components/layout/ModuleSidebar'
 import EventContextSidebar from './components/layout/EventContextSidebar'
@@ -6,50 +6,51 @@ import AppFooter from './components/layout/AppFooter'
 import ScrollTop from './components/layout/ScrollTop'
 import { events as seedEvents, type EventItem } from './data/events'
 import { participants as seedParticipants, type Participant } from './data/participants'
-import EventsPage from './pages/eventos/EventsPage'
-import EventFormPage from './pages/eventos/EventFormPage'
-import LotsPage from './pages/eventos/LotsPage'
-import ParticipantsPage from './pages/eventos/ParticipantsPage'
-import FacialPage from './pages/eventos/FacialPage'
-import FinancePage from './pages/financeiro/FinancePage'
-import FinanceHubPage from './pages/financeiro/FinanceHubPage'
-import FinanceDashboardPage from './pages/financeiro/FinanceDashboardPage'
-import FinanceBalancesPage from './pages/financeiro/FinanceBalancesPage'
-import FinanceStatementPage from './pages/financeiro/FinanceStatementPage'
-import FinancePayoutsPage from './pages/financeiro/FinancePayoutsPage'
-import FinanceCashFlowPage from './pages/financeiro/FinanceCashFlowPage'
-import FinanceReceivablesPage from './pages/financeiro/FinanceReceivablesPage'
-import FinancePayablesPage from './pages/financeiro/FinancePayablesPage'
-import FinanceReconciliationPage from './pages/financeiro/FinanceReconciliationPage'
-import FinanceBankAccountsPage from './pages/financeiro/FinanceBankAccountsPage'
-import FinanceAdvancePage from './pages/financeiro/FinanceAdvancePage'
-import FinanceExpensesPage from './pages/financeiro/FinanceExpensesPage'
-import FinanceBorderoPage from './pages/financeiro/FinanceBorderoPage'
-import FinanceiroConsolidadoPage from './pages/financeiro/FinanceiroConsolidadoPage'
-import AccountingDashboardPage from './pages/contabilidade/AccountingDashboardPage'
-import AccountingChartPage from './pages/contabilidade/AccountingChartPage'
-import AccountingEntriesPage from './pages/contabilidade/AccountingEntriesPage'
-import AccountingJournalPage from './pages/contabilidade/AccountingJournalPage'
-import AccountingLedgerPage from './pages/contabilidade/AccountingLedgerPage'
-import ModulePlaceholder from './pages/comum/ModulePlaceholder'
-import POSPage from './pages/operacao/POSPage'
 import LoginPage from './pages/auth/LoginPage'
-import UsersPage from './pages/admin/UsersPage'
-import AdminHubPage from './pages/admin/AdminHubPage'
-import ProducersPage from './pages/admin/ProducersPage'
-import PermissionsPage from './pages/admin/PermissionsPage'
-import AuditPage from './pages/admin/AuditPage'
-import SecurityPage from './pages/admin/SecurityPage'
-import OperationsPage from './pages/operacao/OperationsPage'
-import MarketingPage from './pages/marketing/MarketingPage'
-import RemarketingPage from './pages/marketing/RemarketingPage'
-import SupportPage from './pages/operacao/SupportPage'
-import CommunicationPage from './pages/marketing/CommunicationPage'
-import EventContextPage from './pages/eventos/EventContextPage'
-import GlobalDashboardPage from './pages/dashboards/GlobalDashboardPage'
-import ProfileDashboardPage from './pages/dashboards/ProfileDashboardPage'
 import { canAccess, isGlobalAdmin, producers as seedProducers, seedUsers, type AppUser } from './auth/model'
 import { login as apiLogin, setApiToken, clearApiToken, hasStoredToken, getMe, getProducers, getUsers, getEvents } from './services/api'
+
+const EventsPage = lazy(() => import('./pages/eventos/EventsPage'))
+const EventFormPage = lazy(() => import('./pages/eventos/EventFormPage'))
+const LotsPage = lazy(() => import('./pages/eventos/LotsPage'))
+const ParticipantsPage = lazy(() => import('./pages/eventos/ParticipantsPage'))
+const FacialPage = lazy(() => import('./pages/eventos/FacialPage'))
+const FinancePage = lazy(() => import('./pages/financeiro/FinancePage'))
+const FinanceHubPage = lazy(() => import('./pages/financeiro/FinanceHubPage'))
+const FinanceDashboardPage = lazy(() => import('./pages/financeiro/FinanceDashboardPage'))
+const FinanceBalancesPage = lazy(() => import('./pages/financeiro/FinanceBalancesPage'))
+const FinanceStatementPage = lazy(() => import('./pages/financeiro/FinanceStatementPage'))
+const FinancePayoutsPage = lazy(() => import('./pages/financeiro/FinancePayoutsPage'))
+const FinanceCashFlowPage = lazy(() => import('./pages/financeiro/FinanceCashFlowPage'))
+const FinanceReceivablesPage = lazy(() => import('./pages/financeiro/FinanceReceivablesPage'))
+const FinancePayablesPage = lazy(() => import('./pages/financeiro/FinancePayablesPage'))
+const FinanceReconciliationPage = lazy(() => import('./pages/financeiro/FinanceReconciliationPage'))
+const FinanceBankAccountsPage = lazy(() => import('./pages/financeiro/FinanceBankAccountsPage'))
+const FinanceAdvancePage = lazy(() => import('./pages/financeiro/FinanceAdvancePage'))
+const FinanceExpensesPage = lazy(() => import('./pages/financeiro/FinanceExpensesPage'))
+const FinanceBorderoPage = lazy(() => import('./pages/financeiro/FinanceBorderoPage'))
+const FinanceiroConsolidadoPage = lazy(() => import('./pages/financeiro/FinanceiroConsolidadoPage'))
+const AccountingDashboardPage = lazy(() => import('./pages/contabilidade/AccountingDashboardPage'))
+const AccountingChartPage = lazy(() => import('./pages/contabilidade/AccountingChartPage'))
+const AccountingEntriesPage = lazy(() => import('./pages/contabilidade/AccountingEntriesPage'))
+const AccountingJournalPage = lazy(() => import('./pages/contabilidade/AccountingJournalPage'))
+const AccountingLedgerPage = lazy(() => import('./pages/contabilidade/AccountingLedgerPage'))
+const ModulePlaceholder = lazy(() => import('./pages/comum/ModulePlaceholder'))
+const POSPage = lazy(() => import('./pages/operacao/POSPage'))
+const UsersPage = lazy(() => import('./pages/admin/UsersPage'))
+const AdminHubPage = lazy(() => import('./pages/admin/AdminHubPage'))
+const ProducersPage = lazy(() => import('./pages/admin/ProducersPage'))
+const PermissionsPage = lazy(() => import('./pages/admin/PermissionsPage'))
+const AuditPage = lazy(() => import('./pages/admin/AuditPage'))
+const SecurityPage = lazy(() => import('./pages/admin/SecurityPage'))
+const OperationsPage = lazy(() => import('./pages/operacao/OperationsPage'))
+const MarketingPage = lazy(() => import('./pages/marketing/MarketingPage'))
+const RemarketingPage = lazy(() => import('./pages/marketing/RemarketingPage'))
+const SupportPage = lazy(() => import('./pages/operacao/SupportPage'))
+const CommunicationPage = lazy(() => import('./pages/marketing/CommunicationPage'))
+const EventContextPage = lazy(() => import('./pages/eventos/EventContextPage'))
+const GlobalDashboardPage = lazy(() => import('./pages/dashboards/GlobalDashboardPage'))
+const ProfileDashboardPage = lazy(() => import('./pages/dashboards/ProfileDashboardPage'))
 
 const titleMap: Partial<Record<PageKey, string>> = {
   'profile-dashboard': 'Meu Dashboard',
@@ -459,6 +460,7 @@ export default function App() {
       </div>
 
       <main className="content phase6-content">
+        <Suspense fallback={<div className="page-loading">Carregando…</div>}>
         {page === 'profile-dashboard' && !isGlobalAdmin(user) && (
           <ProfileDashboardPage
             user={user}
@@ -668,6 +670,7 @@ export default function App() {
         {page === 'pos-terminals' && <POSPage events={visibleEvents} initialTab="terminals" notify={notify} />}
         {page === 'pos-sales' && <POSPage events={visibleEvents} initialTab="sales" notify={notify} />}
         {page === 'pos-closing' && <POSPage events={visibleEvents} initialTab="closing" notify={notify} />}
+        </Suspense>
       </main>
 
       <AppFooter />
