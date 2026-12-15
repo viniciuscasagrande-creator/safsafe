@@ -1,4 +1,4 @@
-import { useState, type ComponentType, type ReactNode } from 'react'
+import { useEffect, useState, type ComponentType, type ReactNode } from 'react'
 import { canAccess, type AppUser } from '../../auth/model'
 import {
   ArrowLeft, WalletCards, HandCoins, TrendingUp, ReceiptText, TrendingDown, Landmark, PenTool, Scale,
@@ -98,9 +98,49 @@ const accountingItems: Item[] = [
   { key: 'accounting-dre', label: 'DRE / Balancete', icon: FileSpreadsheet },
 ]
 
+// 4. MARKETING
+const marketingItems: Item[] = [
+  { key: 'marketing-dashboard', label: 'Dashboard Marketing', icon: LayoutDashboard },
+  { key: 'marketing-campaigns', label: 'Campanhas', icon: Target },
+  { key: 'marketing-create', label: 'Criar Campanha', icon: PlusSquare },
+  { key: 'marketing-automations', label: 'Automações', icon: Bot },
+  { key: 'marketing-whatsapp', label: 'WhatsApp', icon: MessageCircle },
+  { key: 'marketing-email', label: 'E-mail Marketing', icon: Mail },
+  { key: 'marketing-coupons', label: 'Cupons e Promoções', icon: Tags },
+  { key: 'marketing-links', label: 'Links, UTMs e QR Codes', icon: QrCode },
+  { key: 'marketing-affiliates', label: 'Afiliados e Parceiros', icon: UsersRound },
+  { key: 'marketing-tracking', label: 'Pixel & Analytics', icon: CircleGauge },
+  { key: 'marketing-communications', label: 'Integrações de Comunicação', icon: Link2 },
+  { key: 'marketing-reports', label: 'Relatórios', icon: FileBarChart },
+]
+
+// 5. REMARKETING
+const remarketingItems: Item[] = [
+  { key: 'remarketing-dashboard', label: 'Dashboard Remarketing', icon: LayoutDashboard },
+  { key: 'remarketing-carts', label: 'Carrinhos Abandonados', icon: ShoppingCart },
+  { key: 'remarketing-audiences', label: 'Públicos', icon: Users },
+  { key: 'remarketing-segments', label: 'Segmentações', icon: GitBranch },
+  { key: 'remarketing-flows', label: 'Fluxos de Recuperação', icon: Repeat2 },
+  { key: 'remarketing-whatsapp', label: 'WhatsApp Remarketing', icon: MessageCircle },
+  { key: 'remarketing-email', label: 'E-mail Remarketing', icon: Mail },
+  { key: 'remarketing-payments', label: 'Recuperação de Pagamento', icon: CreditCardIcon },
+  { key: 'remarketing-inactive', label: 'Clientes Inativos', icon: UserRoundCheck },
+  { key: 'remarketing-postevent', label: 'Pós-Evento', icon: Clock3 },
+  { key: 'remarketing-automation', label: 'Remarketing Automático', icon: Zap },
+  { key: 'remarketing-reports', label: 'Relatórios', icon: FileBarChart },
+]
+
 export default function ModuleSidebar({ module, page, onNavigate, onHome, canAdmin = true, user }: Props) {
   const [openFinance, setOpenFinance] = useState(true)
   const [openAccounting, setOpenAccounting] = useState(true)
+  const [openMarketing, setOpenMarketing] = useState(module === 'marketing')
+  const [openRemarketing, setOpenRemarketing] = useState(module === 'remarketing')
+  useEffect(() => {
+    if (module === 'marketing') setOpenMarketing(true)
+    if (module === 'remarketing') setOpenRemarketing(true)
+  }, [module])
+  const showMarketing = !user || canAccess(user, 'marketing')
+  const showRemarketing = !user || canAccess(user, 'remarketing')
 
   return (
     <aside className="module-sidebar">
@@ -174,6 +214,32 @@ export default function ModuleSidebar({ module, page, onNavigate, onHome, canAdm
             />
           ))}
         </CollapsibleSection>
+
+        {/* Collapsible Section: Marketing */}
+        {showMarketing && (
+          <CollapsibleSection
+            label="Marketing"
+            open={openMarketing}
+            onToggle={() => setOpenMarketing(!openMarketing)}
+          >
+            {marketingItems.map(it => (
+              <NavItem key={`mkt-${it.key}`} item={it} active={page === it.key} onNavigate={onNavigate} indent />
+            ))}
+          </CollapsibleSection>
+        )}
+
+        {/* Collapsible Section: Remarketing */}
+        {showRemarketing && (
+          <CollapsibleSection
+            label="Remarketing"
+            open={openRemarketing}
+            onToggle={() => setOpenRemarketing(!openRemarketing)}
+          >
+            {remarketingItems.map(it => (
+              <NavItem key={`rmk-${it.key}`} item={it} active={page === it.key} onNavigate={onNavigate} indent />
+            ))}
+          </CollapsibleSection>
+        )}
       </nav>
     </aside>
   )

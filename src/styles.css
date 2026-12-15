@@ -1161,3 +1161,5 @@ body{background:#f2f5f9}.app-shell{min-height:100%;display:grid;grid-template-co
   color: var(--muted, #6b7280);
   font-size: 14px;
 }
+.growth-panel .panel-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.growth-panel .panel-head .btn:disabled{opacity:.55;cursor:default}

@@ -80,13 +80,12 @@ function getMockDashboard(linkId: number): UtmDashboard {
 }
 
 async function request<T>(path:string,options:RequestInit={}){
+  let r:Response
   try {
-    const r=await fetch(`${API}${path}`,{...options,headers:{'Content-Type':'application/json',...(token?{Authorization:`Bearer ${token}`}:{}) ,...(options.headers||{})}});
-    const data=await r.json().catch(()=>({}));
-    if(!r.ok) throw new Error(data.message||'Erro na API');
-    return data as T;
+    r=await fetch(`${API}${path}`,{...options,headers:{'Content-Type':'application/json',...(token?{Authorization:`Bearer ${token}`}:{}) ,...(options.headers||{})}});
   } catch (err: any) {
-    // Graceful fallback for offline / Vercel demo
+    // API fora do ar (ex.: demo na Vercel sem backend): usa dados de demonstração.
+    // Erros HTTP (401, 403, 400...) NÃO entram aqui: são repassados à tela.
     if (path.startsWith('/auth/login')) {
       const body = JSON.parse((options.body as string) || '{}');
       const found = seedUsers.find(u => u.email.toLowerCase() === (body.email || '').toLowerCase()) || seedUsers[1];
@@ -143,6 +142,12 @@ async function request<T>(path:string,options:RequestInit={}){
     if (path.startsWith('/marketing/integrations')) {
       return [] as unknown as T;
     }
+    if (path.startsWith('/automation/summary')) {
+      return { activeFlows: 0, totalFlows: 0, templates: 0, executions: 0, openRecoveries: 0, potentialCents: 0, recoveredCount: 0, recoveredCents: 0, sent: 0, conversions: 0 } as unknown as T;
+    }
+    if (path.startsWith('/automation/recovery-dashboard')) {
+      return { open: 0, inRecovery: 0, recovered: 0, potentialCents: 0, recoveredCents: 0, byChannel: {}, campaigns: [] } as unknown as T;
+    }
     if (path.startsWith('/automation/')) {
       return [] as unknown as T;
     }
@@ -157,6 +162,9 @@ async function request<T>(path:string,options:RequestInit={}){
     }
     throw err;
   }
+  const data=await r.json().catch(()=>({}));
+  if(!r.ok) throw new Error(data.message||'Erro na API');
+  return data as T;
 }
 export async function login(email:string,password:string){return request<{token:string;user:AppUser}>('/auth/login',{method:'POST',body:JSON.stringify({email,password})})}
 export const getMe=()=>request<AppUser>('/auth/me')
