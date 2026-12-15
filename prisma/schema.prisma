@@ -335,6 +335,7 @@ model FinancialTransaction {
   @@index([orderId])
   @@index([payoutId])
   @@index([producerId, type])
+  statementLine BankStatementLine?
 }
 
 model AuditLog {
@@ -960,4 +961,27 @@ model BankAccount {
   updatedAt      DateTime @updatedAt
 
   @@index([producerId])
+  statementLines BankStatementLine[]
+}
+
+// Linha de extrato bancário importada (OFX/CSV). Valor com sinal: + crédito, - débito.
+model BankStatementLine {
+  id            Int                   @id @default(autoincrement())
+  fitId         String
+  postedAt      DateTime
+  amountCents   Int
+  description   String
+  status        String                @default("pendente")
+  importBatch   String
+  bankAccountId Int
+  producerId    Int
+  transactionId Int?                  @unique
+  matchedById   Int?
+  matchedAt     DateTime?
+  bankAccount   BankAccount           @relation(fields: [bankAccountId], references: [id])
+  transaction   FinancialTransaction? @relation(fields: [transactionId], references: [id])
+  createdAt     DateTime              @default(now())
+
+  @@unique([bankAccountId, fitId])
+  @@index([producerId, status])
 }

@@ -14,6 +14,7 @@ import { checkinsRouter } from './routes/checkins.js'
 import { posRouter } from './routes/pos.js'
 import { financeOperationsRouter } from './routes/financeOperations.js'
 import { bankAccountsRouter, expensesRouter } from './routes/financeRecords.js'
+import { reconciliationRouter } from './routes/reconciliation.js'
 import { operationsRouter } from './routes/operations.js'
 import { ticketsRouter } from './routes/tickets.js'
 import { marketingRouter } from './routes/marketing.js'
@@ -53,6 +54,7 @@ app.use('/api/checkins',checkinsRouter)
 app.use('/api/pos',posRouter)
 app.use('/api/finance/expenses',expensesRouter)
 app.use('/api/finance/bank-accounts',bankAccountsRouter)
+app.use('/api/finance/reconciliation',reconciliationRouter)
 app.use('/api/finance',financeOperationsRouter)
 app.use('/api/operations',operationsRouter)
 app.use('/api/marketing',marketingRouter)

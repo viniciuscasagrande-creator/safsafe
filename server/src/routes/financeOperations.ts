@@ -49,7 +49,8 @@ financeOperationsRouter.post('/payouts', async (req: AuthRequest, res) => {
   // Checagem de saldo dentro da transação: dois pedidos simultâneos não passam do saldo.
   const payout = await prisma.$transaction(async tx => {
     const rows = await tx.financialTransaction.findMany({ where: { producerId, status: { in: ['liquidado', 'pendente'] } }, select: { type: true, amountCents: true, status: true } })
-    const available = rows.reduce((a, r) => a + (r.type === 'entrada' ? (r.status === 'liquidado' ? r.amountCents : 0) : -r.amountCents), 0)
+    // Mesma regra do saldo exibido: despesas da produtora não consomem o saldo de repasse.
+    const available = rows.reduce((a, r) => a + (r.type === 'entrada' ? (r.status === 'liquidado' ? r.amountCents : 0) : r.type === 'saida' ? -r.amountCents : 0), 0)
     if (p.amountCents > available) return null
     const created = await tx.payout.create({ data: { code, amountCents: p.amountCents, bankAccount: bankLabel, bankAccountId: p.bankAccountId, notes: p.notes, producerId } })
     await tx.financialTransaction.create({ data: { code: `FIN-${code}`, type: 'saida', category: 'repasse', description: `Repasse ${code}`, amountCents: p.amountCents, status: 'pendente', producerId, payoutId: created.id } })
@@ -72,7 +73,8 @@ financeOperationsRouter.patch('/payouts/:id', async (req: AuthRequest, res) => {
   if (!(FLOW[payout.status] ?? []).includes(status)) return res.status(409).json({ message: `Um repasse "${payout.status}" não pode passar para "${status}".` })
   const txStatus = status === 'pago' ? 'liquidado' : status === 'aprovado' ? 'pendente' : 'cancelado'
   const updated = await prisma.$transaction(async tx => {
-    await tx.financialTransaction.updateMany({ where: { payoutId: id }, data: { status: txStatus } })
+    // Pago: o lançamento passa a ter a data do pagamento (é ela que aparece no extrato do banco).
+    await tx.financialTransaction.updateMany({ where: { payoutId: id }, data: { status: txStatus, ...(status === 'pago' ? { occurredAt: new Date() } : {}) } })
     return tx.payout.update({ where: { id }, data: { status, ...(status === 'pago' ? { paidAt: new Date() } : {}), ...(notes ? { notes } : {}) } })
   })
   await audit(req, req.auth!.id, payout.producerId, `payout.${status}`, 'payout', String(id), { de: payout.status, para: status })

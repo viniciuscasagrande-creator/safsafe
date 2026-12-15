@@ -838,3 +838,28 @@ html, body { overflow-x: clip; }
 .app-shell .bank-card dd small { display: block; font-weight: 500; font-size: 12px; color: var(--ds-text-3); }
 .app-shell .bank-card footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 12px; border-top: 1px dashed var(--ds-border); }
 .app-shell .bank-card footer > small { font-size: 12px; color: var(--ds-text-3); }
+
+/* ===== Conciliação ===== */
+.app-shell .seg-filter { display: inline-flex; padding: 3px; gap: 2px; border-radius: 11px; background: var(--ds-surface-2); border: 1px solid var(--ds-border); }
+.app-shell .seg-filter button { border: 0; background: none; padding: 7px 12px; border-radius: 8px; font: inherit; font-size: 12.5px; font-weight: 600; color: var(--ds-text-2); cursor: pointer; white-space: nowrap; }
+.app-shell .seg-filter button.active { background: #fff; color: var(--ds-text); box-shadow: 0 1px 3px rgba(15, 23, 42, .1); }
+.app-shell .rec-dir { display: inline-grid; place-items: center; width: 22px; height: 22px; margin-right: 8px; border-radius: 7px; vertical-align: middle; }
+.app-shell .rec-dir.in { background: #dcfce7; color: #15803d; }
+.app-shell .rec-dir.out { background: #fee2e2; color: #b91c1c; }
+.app-shell .rec-in { color: #15803d; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.app-shell .rec-out { color: #b91c1c; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.app-shell .rec-import-note { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 10px 14px; border-radius: 12px; background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; font-size: 13px; }
+.app-shell .rec-import-note .icon-action { margin-left: auto; }
+.app-shell .rec-drop { position: relative; display: grid; justify-items: center; gap: 6px; padding: 28px 16px; border: 2px dashed var(--ds-border-strong); border-radius: 14px; background: var(--ds-surface-2); text-align: center; cursor: pointer; color: var(--ds-text-3); }
+.app-shell .rec-drop:hover { border-color: #818cf8; background: #eef2ff; }
+.app-shell .rec-drop strong { color: var(--ds-text); font-size: 14px; }
+.app-shell .rec-drop small { font-size: 12px; }
+.app-shell .rec-drop input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.app-shell .rec-cands { display: grid; gap: 8px; max-height: 420px; overflow: auto; }
+.app-shell .rec-cand { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 12px 14px; border: 1px solid var(--ds-border); border-radius: 12px; background: #fff; font: inherit; text-align: left; cursor: pointer; }
+.app-shell .rec-cand:hover { border-color: #818cf8; background: #f5f7ff; }
+.app-shell .rec-cand.exact { border-color: #86efac; }
+.app-shell .rec-cand strong { display: block; font-size: 13.5px; color: var(--ds-text); }
+.app-shell .rec-cand small { display: block; font-size: 12px; color: var(--ds-text-3); }
+.app-shell .rec-cand-meta { text-align: right; flex: none; }
+.app-shell .rec-empty-cands { display: grid; gap: 12px; justify-items: start; }

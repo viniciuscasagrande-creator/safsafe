@@ -618,7 +618,7 @@ export default function App() {
 
         {/* FASE 17.5: CONCILIAÇÃO BANCÁRIA, CONTAS BANCÁRIAS E ANTECIPAÇÕES */}
         {(page === 'finance-reconciliation' || page === 'finance-bank') && (
-          <FinanceReconciliationPage events={visibleEvents} notify={notify} onNavigate={navigate} />
+          <FinanceReconciliationPage events={visibleEvents} notify={notify} onNavigate={navigate} producerId={scopedProducerId} producerName={scopedProducerName} />
         )}
         {page === 'finance-bank-accounts' && (
           <FinanceBankAccountsPage notify={notify} producerId={scopedProducerId} producerName={scopedProducerName} isPlatform={isGlobalAdmin(user)} onRequestPayout={() => setPayoutOpen(true)} />

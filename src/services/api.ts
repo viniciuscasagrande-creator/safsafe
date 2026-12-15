@@ -374,3 +374,16 @@ export const createBankAccount=(body:BankAccountInput)=>request<BankAccountRow>(
 export const updateBankAccount=(id:number,body:Partial<BankAccountInput>&{status?:'ativa'|'inativa'})=>request<BankAccountRow>(`/finance/bank-accounts/${id}`,{method:'PATCH',body:JSON.stringify(body)})
 export const setPrimaryBankAccount=(id:number)=>request<{ok:boolean}>(`/finance/bank-accounts/${id}/primary`,{method:'POST'})
 export const deleteBankAccount=(id:number)=>request<void>(`/finance/bank-accounts/${id}`,{method:'DELETE'})
+
+// ===== Conciliação bancária =====
+export type StatementLine={id:number;fitId:string;postedAt:string;amountCents:number;description:string;status:'pendente'|'conciliado'|'ignorado';importBatch:string;bankAccountId:number;transactionId:number|null;matchedAt:string|null;bankAccount?:{id:number;bankName:string;agency:string;accountNumber:string};transaction?:{id:number;code:string;type:string;category:string;description:string;amountCents:number;occurredAt:string;payoutId:number|null}|null}
+export type MatchCandidate={id:number;code:string;type:string;category:string;description:string;amountCents:number;occurredAt:string;diffCents:number;diffDays:number;event?:{title:string}|null}
+export type ImportResult={format:'ofx'|'csv';imported:number;duplicates:number;matched:number;errors:string[]}
+export const getStatementLines=(bankAccountId?:number,producerId?:number)=>request<StatementLine[]>(`/finance/reconciliation${qs({bankAccountId,producerId})}`)
+export const importStatement=(bankAccountId:number,filename:string,content:string)=>request<ImportResult>('/finance/reconciliation/import',{method:'POST',body:JSON.stringify({bankAccountId,filename,content})})
+export const autoReconcile=(bankAccountId:number)=>request<{matched:number}>('/finance/reconciliation/auto',{method:'POST',body:JSON.stringify({bankAccountId})})
+export const getMatchCandidates=(lineId:number)=>request<MatchCandidate[]>(`/finance/reconciliation/${lineId}/candidates`)
+export const matchStatementLine=(lineId:number,transactionId:number)=>request<StatementLine>(`/finance/reconciliation/${lineId}/match`,{method:'POST',body:JSON.stringify({transactionId})})
+export const setStatementLineStatus=(lineId:number,status:'pendente'|'ignorado')=>request<StatementLine>(`/finance/reconciliation/${lineId}/status`,{method:'POST',body:JSON.stringify({status})})
+export const expenseFromStatementLine=(lineId:number,body:{category:ExpenseCategory;supplier:string;description?:string;eventId?:number})=>request<StatementLine>(`/finance/reconciliation/${lineId}/create-expense`,{method:'POST',body:JSON.stringify(body)})
+export const deleteStatementLine=(lineId:number)=>request<void>(`/finance/reconciliation/${lineId}`,{method:'DELETE'})

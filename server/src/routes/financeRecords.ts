@@ -47,7 +47,12 @@ const include = { event: { select: { id: true, title: true } }, producer: { sele
 /** Lançamento no extrato: só despesas pagas; tipo "despesa" não mexe no saldo de repasse. */
 async function syncLedger(tx: any, e: { id: number; status: string; amountCents: number; description: string; category: string; producerId: number; eventId: number | null; paidAt: Date | null }) {
   const code = `FIN-DSP-${e.id}`
-  if (e.status !== 'pago') { await tx.financialTransaction.deleteMany({ where: { code } }); return }
+  if (e.status !== 'pago') {
+    // Se estava conciliada com o extrato, a linha volta a ficar pendente antes de o lançamento sair.
+    await tx.bankStatementLine.updateMany({ where: { transaction: { code } }, data: { status: 'pendente', transactionId: null, matchedById: null, matchedAt: null } })
+    await tx.financialTransaction.deleteMany({ where: { code } })
+    return
+  }
   const data = { type: 'despesa', category: e.category, description: e.description, amountCents: e.amountCents, status: 'liquidado', occurredAt: e.paidAt ?? new Date(), producerId: e.producerId, eventId: e.eventId }
   await tx.financialTransaction.upsert({ where: { code }, create: { code, ...data }, update: data })
 }
