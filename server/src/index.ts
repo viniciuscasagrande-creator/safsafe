@@ -19,6 +19,7 @@ import { automationRouter } from './routes/automation.js'
 import { supportRouter } from './routes/support.js'
 import { communicationRouter } from './routes/communication.js'
 import { trackingPublicRouter } from './routes/trackingPublic.js'
+import { growthRouter } from './routes/growth.js'
 
 const app=express()
 app.use(helmet())
@@ -50,6 +51,7 @@ app.use('/api/finance',financeOperationsRouter)
 app.use('/api/operations',operationsRouter)
 app.use('/api/marketing',marketingRouter)
 app.use('/api/automation',automationRouter)
+app.use('/api/growth',growthRouter)
 app.use('/api/support',supportRouter)
 app.use('/api/communication',communicationRouter)
 app.use('/api/audit',auditRouter)

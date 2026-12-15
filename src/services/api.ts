@@ -151,6 +151,9 @@ async function request<T>(path:string,options:RequestInit={}){
     if (path.startsWith('/automation/')) {
       return [] as unknown as T;
     }
+    if (path.startsWith('/growth/') && !options.method) {
+      return [] as unknown as T;
+    }
     if (path.startsWith('/operations/summary')) {
       return { events: seedEvents.length, lots: 12, orders: 480, tickets: 950, participants: 600, checkins: 420, terminals: 4, payouts: 2, balanceCents: 15400000 } as unknown as T;
     }
@@ -261,3 +264,37 @@ export const updateTrackingIntegration=(id:number,body:any)=>request<TrackingInt
 export const deleteTrackingIntegration=(id:number)=>request<void>(`/marketing/integrations/${id}`,{method:'DELETE'})
 export const testTrackingIntegration=(id:number)=>request<{ok:boolean;message:string;lastTestAt:string}>(`/marketing/integrations/${id}/test`,{method:'POST'})
 export const getTrackingIntegrationLogs=(id:number)=>request<TrackingDeliveryLog[]>(`/marketing/integrations/${id}/logs`)
+
+// ---------- Etapa 2: Cupons, Afiliados, Segmentações e Públicos ----------
+export type Coupon={id:number;code:string;description:string|null;discountType:'percent'|'fixed';discountValue:number;minOrderCents:number;maxUses:number|null;usedCount:number;discountGivenCents:number;revenueCents:number;startsAt:string|null;endsAt:string|null;status:string;producerId:number;eventId:number|null;event?:{id:number;title:string}|null}
+export const getCoupons=(producerId?:number,eventId?:number)=>request<Coupon[]>(`/growth/coupons${qs({producerId,eventId})}`)
+export const createCoupon=(body:any)=>request<Coupon>('/growth/coupons',{method:'POST',body:JSON.stringify(body)})
+export const updateCoupon=(id:number,body:any)=>request<Coupon>(`/growth/coupons/${id}`,{method:'PATCH',body:JSON.stringify(body)})
+export const deleteCoupon=(id:number)=>request<void>(`/growth/coupons/${id}`,{method:'DELETE'})
+export const validateCoupon=(body:{code:string;amountCents:number;eventId?:number;producerId?:number})=>request<{valid:boolean;message:string;discountCents?:number;finalCents?:number}>('/growth/coupons/validate',{method:'POST',body:JSON.stringify(body)})
+
+export type Affiliate={id:number;name:string;email:string|null;phone:string|null;document:string|null;commissionPercent:number;status:string;producerId:number;eventId:number|null;event?:{id:number;title:string}|null;clicks:number;sales:number;revenueCents:number;commissionCents:number;trackedUrl:string;shortUrl:string}
+export type AffiliateSale={code:string;buyerName:string;grossCents:number;status:string;createdAt:string;event:{title:string};commissionCents:number}
+export const getAffiliates=(producerId?:number,eventId?:number)=>request<Affiliate[]>(`/growth/affiliates${qs({producerId,eventId})}`)
+export const createAffiliate=(body:any)=>request<Affiliate>('/growth/affiliates',{method:'POST',body:JSON.stringify(body)})
+export const updateAffiliate=(id:number,body:any)=>request<Affiliate>(`/growth/affiliates/${id}`,{method:'PATCH',body:JSON.stringify(body)})
+export const getAffiliateSales=(id:number)=>request<AffiliateSale[]>(`/growth/affiliates/${id}/sales`)
+
+export type SegmentRules={source:'buyers'|'participants'|'carts'|'checkins';eventIds?:number[];minSpentCents?:number;maxSpentCents?:number;minOrders?:number;purchasedWithinDays?:number;noPurchaseForDays?:number;paymentMethods?:string[];requireEmail?:boolean;requirePhone?:boolean}
+export type Segment={id:number;name:string;description:string|null;rules:SegmentRules;producerId:number;createdAt:string;_count?:{audiences:number}}
+export type SegmentContact={name:string;email:string|null;phone:string|null;orders:number;spentCents:number;lastPurchaseAt:string|null;events:string[]}
+export type SegmentPreview={total:number;withEmail:number;withPhone:number;excludedOptOut:number;contacts:SegmentContact[]}
+export const getSegments=(producerId?:number)=>request<Segment[]>(`/growth/segments${qs({producerId})}`)
+export const previewSegment=(rules:SegmentRules,producerId?:number)=>request<SegmentPreview>(`/growth/segments/preview${qs({producerId})}`,{method:'POST',body:JSON.stringify({rules})})
+export const createSegment=(body:any)=>request<Segment>('/growth/segments',{method:'POST',body:JSON.stringify(body)})
+export const deleteSegment=(id:number)=>request<void>(`/growth/segments/${id}`,{method:'DELETE'})
+
+export type Audience={id:number;name:string;destination:string;status:string;size:number;withEmail:number;withPhone:number;refreshedAt:string|null;segmentId:number;producerId:number;segment?:{id:number;name:string}}
+export const getAudiences=(producerId?:number)=>request<Audience[]>(`/growth/audiences${qs({producerId})}`)
+export const createAudience=(body:any)=>request<Audience>('/growth/audiences',{method:'POST',body:JSON.stringify(body)})
+export const refreshAudience=(id:number)=>request<Audience>(`/growth/audiences/${id}/refresh`,{method:'POST'})
+export const updateAudience=(id:number,body:any)=>request<Audience>(`/growth/audiences/${id}`,{method:'PATCH',body:JSON.stringify(body)})
+export const deleteAudience=(id:number)=>request<void>(`/growth/audiences/${id}`,{method:'DELETE'})
+export const exportAudience=(id:number)=>request<{audience:{id:number;name:string;destination:string};contacts:SegmentContact[]}>(`/growth/audiences/${id}/export`)
+export type EventMarketingOverview={event:{id:number;title:string;code:string};traffic:{clicks:number;sessions:number;convertedSessions:number;attributedRevenueCents:number;sources:Array<{source:string;links:number;clicks:number;conversions:number}>;links:Array<{id:number;name:string;source:string|null;medium:string|null;campaign:string|null;clicks:number;conversions:number}>};funnel:Record<string,{count:number;amountCents:number}>;campaigns:MarketingCampaign[];recovery:{open:number;inRecovery:number;recovered:number;potentialCents:number;recoveredCents:number;byKind:Record<string,number>};tracking:Array<{provider:string;scope:string;mode:string;externalId:string|null}>}
+export const getEventMarketingOverview=(eventId:number)=>request<EventMarketingOverview>(`/growth/events/${eventId}/overview`)

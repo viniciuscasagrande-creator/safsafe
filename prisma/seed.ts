@@ -9,6 +9,10 @@ function demoToken(token:string){
 }
 
 async function main(){
+  await prisma.audience.deleteMany()
+  await prisma.segment.deleteMany()
+  await prisma.affiliate.deleteMany()
+  await prisma.coupon.deleteMany()
   await prisma.trackingDeliveryLog.deleteMany()
   await prisma.trackingIntegrationEvent.deleteMany()
   await prisma.trackingIntegration.deleteMany()
@@ -213,6 +217,18 @@ async function main(){
   await prisma.serviceTicket.create({data:{code:'SAC-000003',subject:'Dúvida sobre acesso ao evento',description:'Participante quer confirmar horário e portão de entrada.',category:'requisicao',impact:'baixo',urgency:'baixa',priority:'P4',status:'resolvido',channel:'portal',requesterName:'Carlos Souza',requesterEmail:'carlos@example.com',responseDueAt:new Date(Date.now()-24*3600000),resolutionDueAt:new Date(Date.now()+24*3600000),resolvedAt:new Date(),producerId:fep.id,eventId:conferencia.id}})
   await prisma.ticketMessage.create({data:{author:'Equipe N1',body:'Chamado recebido. Validando o pedido e o disparo do ingresso.',channel:'whatsapp',internal:false,producerId:disk.id,ticketId:sac1.id}})
 
+
+  // Etapa 2: cupons, afiliados, segmentações e públicos
+  await prisma.coupon.createMany({data:[
+    {code:'MAIDEN10',description:'10% no Iron Maiden',discountType:'percent',discountValue:10,maxUses:200,usedCount:14,discountGivenCents:30520,revenueCents:274680,producerId:disk.id,eventId:maiden.id},
+    {code:'PRIMEIRACOMPRA',description:'R$ 20 na primeira compra',discountType:'fixed',discountValue:2000,minOrderCents:10000,usedCount:3,discountGivenCents:6000,revenueCents:59400,producerId:disk.id},
+    {code:'FEP15',description:'15% Conferência',discountType:'percent',discountValue:15,maxUses:50,producerId:fep.id,eventId:conferencia.id},
+  ]})
+  const affLink=await prisma.trackingLink.create({data:{code:'af-cultvip',name:'Afiliado — Curitiba Cult',destination:'https://www.diskingressos.com.br/evento/iron-maiden',source:'afiliados',medium:'afiliado',campaign:'afiliado_curitiba_cult',content:'af-cultvip',clicks:342,conversions:1,producerId:disk.id,eventId:maiden.id}})
+  await prisma.affiliate.create({data:{name:'Curitiba Cult',email:'parcerias@curitibacult.example.com',phone:'+55 41 99999-3001',commissionPercent:8,producerId:disk.id,eventId:maiden.id,trackingLinkId:affLink.id}})
+  const seg=await prisma.segment.create({data:{name:'Compradores Iron Maiden',description:'Pagaram ingresso do Iron Maiden',rulesJson:JSON.stringify({source:'buyers',eventIds:[maiden.id]}),producerId:disk.id}})
+  await prisma.segment.create({data:{name:'Carrinhos em aberto',description:'Abandonaram a compra e ainda não foram recuperados',rulesJson:JSON.stringify({source:'carts'}),producerId:disk.id}})
+  await prisma.audience.create({data:{name:'Meta — Compradores Iron Maiden',destination:'meta',segmentId:seg.id,producerId:disk.id,size:1,withEmail:1,withPhone:0,refreshedAt:new Date()}})
   console.log('Fase 16.6: remarketing automático, fila de recuperação e atribuição UTM inicializados.')
 }
 main().finally(()=>prisma.$disconnect())

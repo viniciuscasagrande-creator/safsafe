@@ -6,6 +6,8 @@ import {
 import type { EventItem } from '../../data/events'
 import type { PageKey } from '../../components/layout/ModuleSidebar'
 import RecoveryCenterPage from './RecoveryCenterPage'
+import SegmentsPage from './SegmentsPage'
+import AudiencesPage from './AudiencesPage'
 import {
   getAutomationFlows, getRecoveries, getRecoveryDashboard,
   type AutomationFlow, type RecoveryDashboard, type RecoveryOpportunity,
@@ -50,20 +52,8 @@ export default function RemarketingPage({ events, producerName, producerId, mode
   )
   if (mode === 'dashboard') return <Dashboard producerId={pid} producerName={producerName} events={events} notify={notify} onNavigate={onNavigate} />
   if (mode === 'reports') return <Reports producerId={pid} producerName={producerName} events={events} notify={notify} />
-  if (mode === 'audiences' || mode === 'segments') {
-    const title = mode === 'audiences' ? 'Públicos' : 'Segmentações'
-    return (
-      <section className="growth-page">
-        <Intro tone="remarketing" eyebrow="REMARKETING" title={title} text={producerName} />
-        <Empty icon={mode === 'audiences' ? Users : GitBranch} title={`${title} em construção`}
-          text={mode === 'audiences'
-            ? 'Públicos montados a partir de compradores, carrinhos abandonados e participantes, com exportação para Meta e Google, estão na próxima etapa da reconstrução.'
-            : 'Regras de segmentação (evento, valor gasto, recência, canal de origem) estão na próxima etapa da reconstrução.'}>
-          <button className="btn primary" onClick={() => onNavigate('remarketing-carts')}><ShoppingCart size={16} /> Ver carrinhos abandonados</button>
-        </Empty>
-      </section>
-    )
-  }
+  if (mode === 'segments') return <SegmentsPage producerId={producerId} producerName={producerName} events={events} notify={notify} onNavigate={onNavigate} />
+  if (mode === 'audiences') return <AudiencesPage producerId={producerId} producerName={producerName} notify={notify} onNavigate={onNavigate} />
   return <RecoveryCenterPage producerId={producerId} producerName={producerName} events={events} mode={mode} notify={notify} />
 }
 

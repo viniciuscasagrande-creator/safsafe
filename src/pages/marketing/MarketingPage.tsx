@@ -6,6 +6,8 @@ import {
 import type { EventItem } from '../../data/events'
 import type { PageKey } from '../../components/layout/ModuleSidebar'
 import AutomationCenterPage from './AutomationCenterPage'
+import CouponsPage from './CouponsPage'
+import AffiliatesPage from './AffiliatesPage'
 import UtmConversionsCenter from '../../components/marketing/UtmConversionsCenter'
 import TrackingIntegrationsManager from '../../components/marketing/TrackingIntegrationsManager'
 import {
@@ -54,19 +56,8 @@ export default function MarketingPage({ events, producerName, producerId, mode, 
   if (mode === 'tracking') return <section className="growth-page"><TrackingIntegrationsManager producerId={producerId} events={events} notify={notify} /></section>
   if (mode === 'automations' || mode === 'whatsapp' || mode === 'email') return <AutomationCenterPage producerId={producerId} events={events} mode={mode} notify={notify} />
 
-  // coupons / affiliates: módulos ainda sem backend
-  const title = mode === 'coupons' ? 'Cupons e Promoções' : 'Afiliados e Parceiros'
-  return (
-    <section className="growth-page">
-      <Intro eyebrow="MARKETING & GROWTH" title={title} text={producerName} />
-      <Empty icon={mode === 'coupons' ? Tags : UsersRound} title={`${title} em construção`}
-        text={mode === 'coupons'
-          ? 'O cadastro de cupons (código, desconto, validade, limite de uso e eventos) está na próxima etapa da reconstrução.'
-          : 'O cadastro de afiliados (link exclusivo, comissão e vendas atribuídas) está na próxima etapa. Enquanto isso, crie um link UTM por parceiro em Links, UTMs e QR Codes.'}>
-        {mode === 'affiliates' && <button className="btn primary" onClick={() => onNavigate('marketing-links')}><QrCode size={16} /> Abrir Links e UTMs</button>}
-      </Empty>
-    </section>
-  )
+  if (mode === 'coupons') return <CouponsPage producerId={producerId} producerName={producerName} events={events} notify={notify} />
+  return <AffiliatesPage producerId={producerId} producerName={producerName} events={events} notify={notify} />
 }
 
 /* ---------- dados compartilhados por Dashboard e Relatórios ---------- */

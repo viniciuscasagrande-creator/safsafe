@@ -44,6 +44,10 @@ model Producer {
   contactConsents       ContactConsent[]
   trackingIntegrations  TrackingIntegration[]
   trackingDeliveryLogs  TrackingDeliveryLog[]
+  coupons               Coupon[]
+  affiliates            Affiliate[]
+  segments              Segment[]
+  audiences             Audience[]
 }
 
 model User {
@@ -105,6 +109,8 @@ model Event {
   serviceTickets        ServiceTicket[]
   trackingIntegrationEvents TrackingIntegrationEvent[]
   trackingDeliveryLogs  TrackingDeliveryLog[]
+  coupons               Coupon[]
+  affiliates            Affiliate[]
 
   @@index([producerId])
   @@index([producerId, status])
@@ -462,6 +468,7 @@ model TrackingLink {
   journeyActions TrackingJourneyAction[]
   attributions   TrackingAttribution[]
   recoveryOpportunities RecoveryOpportunity[]
+  affiliate    Affiliate?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
@@ -764,4 +771,88 @@ model ContactConsent {
   updatedAt  DateTime @updatedAt
   @@unique([producerId, contact, channel])
   @@index([producerId, status])
+}
+
+
+// ---------- Etapa 2: Cupons, Afiliados, Segmentações e Públicos ----------
+
+model Coupon {
+  id                Int       @id @default(autoincrement())
+  code              String
+  description       String?
+  discountType      String    @default("percent") // percent | fixed
+  discountValue     Int                           // percent: 1-100 | fixed: centavos
+  minOrderCents     Int       @default(0)
+  maxUses           Int?
+  usedCount         Int       @default(0)
+  discountGivenCents Int      @default(0)
+  revenueCents      Int       @default(0)
+  startsAt          DateTime?
+  endsAt            DateTime?
+  status            String    @default("ativo")    // ativo | pausado
+  producerId        Int
+  eventId           Int?
+  producer          Producer  @relation(fields: [producerId], references: [id])
+  event             Event?    @relation(fields: [eventId], references: [id])
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@unique([producerId, code])
+  @@index([producerId, status])
+  @@index([eventId])
+}
+
+model Affiliate {
+  id                Int           @id @default(autoincrement())
+  name              String
+  email             String?
+  phone             String?
+  document          String?
+  commissionPercent Float         @default(10)
+  status            String        @default("ativo") // ativo | pausado
+  producerId        Int
+  eventId           Int?
+  trackingLinkId    Int           @unique
+  producer          Producer      @relation(fields: [producerId], references: [id])
+  event             Event?        @relation(fields: [eventId], references: [id])
+  trackingLink      TrackingLink  @relation(fields: [trackingLinkId], references: [id])
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  @@index([producerId, status])
+  @@index([eventId])
+}
+
+model Segment {
+  id          Int        @id @default(autoincrement())
+  name        String
+  description String?
+  rulesJson   String
+  producerId  Int
+  producer    Producer   @relation(fields: [producerId], references: [id])
+  audiences   Audience[]
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  @@index([producerId])
+}
+
+model Audience {
+  id           Int       @id @default(autoincrement())
+  name         String
+  destination  String    @default("csv") // csv | meta | google | whatsapp | email
+  status       String    @default("ativo")
+  size         Int       @default(0)
+  withEmail    Int       @default(0)
+  withPhone    Int       @default(0)
+  refreshedAt  DateTime?
+  segmentId    Int
+  producerId   Int
+  segment      Segment   @relation(fields: [segmentId], references: [id], onDelete: Cascade)
+  producer     Producer  @relation(fields: [producerId], references: [id])
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([producerId])
+  @@index([segmentId])
 }
