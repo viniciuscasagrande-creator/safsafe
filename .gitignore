@@ -1,0 +1,19 @@
+# dependências e builds
+node_modules
+dist
+*.tsbuildinfo
+
+# segredos e ambiente local
+.env
+.env.local
+.vercel
+
+# banco SQLite local
+prisma/dev.db
+prisma/dev.db-journal
+
+# arquivos pesados e históricos (fases antigas, zips)
+atualizações safsefa/
+*.zip
+
+*.log
