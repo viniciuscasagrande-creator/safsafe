@@ -5,6 +5,7 @@ import ModuleSidebar, { type ModuleKey, type PageKey } from './components/layout
 import EventContextSidebar from './components/layout/EventContextSidebar'
 import AppFooter from './components/layout/AppFooter'
 import ScrollTop from './components/layout/ScrollTop'
+import PageErrorBoundary, { RESUME_KEY } from './components/layout/PageErrorBoundary'
 import CommandPalette, { readList, rememberPage, type PaletteItem } from './components/layout/CommandPalette'
 import { events as seedEvents, type EventItem } from './data/events'
 import { participants as seedParticipants, type Participant } from './data/participants'
@@ -321,7 +322,10 @@ export default function App() {
         setUser(u)
         const producerSelection: number | 'all' = isGlobalAdmin(u) ? 'all' : (u.producerId || 'all')
         setSelectedProducer(producerSelection)
-        setPage(firstPageFor(u))
+        // Voltando de um recarregamento automático (tela não carregou): reabre a tela que a pessoa pediu.
+        const resume = sessionStorage.getItem(RESUME_KEY) as PageKey | null
+        sessionStorage.removeItem(RESUME_KEY)
+        setPage(resume && resume in titleMap && canAccess(u, areaFor(resume)) && pageAllowed(u, resume) ? resume : firstPageFor(u))
         const tasks: any[] = [loadScopeData(u, producerSelection)]
         // Todos os perfis carregam a(s) produtora(s) visíveis, para exibir o nome correto.
         tasks.push(getProducers().then(setProducers).catch(() => {}))
@@ -511,6 +515,7 @@ export default function App() {
 
       <main className={`content phase6-content ${denied.map(a => `perm-no-${a}`).join(' ')}`}>
         {readOnly && <div className="readonly-banner" role="note"><Eye size={15} /> Acesso somente de leitura neste módulo.</div>}
+        <PageErrorBoundary resetKey={page} onHome={() => setPage(firstPageFor(user))}>
         <Suspense fallback={<div className="page-loading">Carregando…</div>}>
         {page === 'profile-dashboard' && !isGlobalAdmin(user) && (
           <ProfileDashboardPage
@@ -724,6 +729,7 @@ export default function App() {
         {page === 'pos-sales' && <POSPage events={visibleEvents} initialTab="sales" notify={notify} />}
         {page === 'pos-closing' && <POSPage events={visibleEvents} initialTab="closing" notify={notify} />}
         </Suspense>
+        </PageErrorBoundary>
       </main>
 
       <AppFooter />
