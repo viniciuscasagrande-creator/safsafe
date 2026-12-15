@@ -28,9 +28,13 @@ export function tenantWhere(user: { role: string; producerId?: number | null }, 
   return { producerId: user.producerId ?? -1 };
 }
 
-export function tenantProducerId(user: { role: string; producerId?: number | null }, bodyProducerId?: any): number {
+// Retorna null quando não há produtora definida: quem chama deve responder 400.
+// Nunca usar uma produtora padrão, para não gravar dados no tenant errado.
+export function tenantProducerId(user: { role: string; producerId?: number | null }, bodyProducerId?: any): number | null {
   if (globalAdmin(user.role)) {
-    return Number(bodyProducerId) || user.producerId || 1;
+    const id = Number(bodyProducerId);
+    if (Number.isInteger(id) && id > 0) return id;
+    return user.producerId ?? null;
   }
-  return user.producerId || 1;
+  return user.producerId ?? null;
 }
