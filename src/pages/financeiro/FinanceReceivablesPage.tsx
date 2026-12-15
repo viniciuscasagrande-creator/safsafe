@@ -101,7 +101,7 @@ export default function FinanceReceivablesPage({ events, notify, onNavigate }: P
             <button className="tool-btn" onClick={exportReceivablesCSV} title="Exportar CSV">
               <Download size={15} /> Exportar CSV
             </button>
-            <button className="primary-btn" onClick={() => setShowAdvanceModal(true)}>
+            <button data-perm="edit" className="primary-btn" onClick={() => setShowAdvanceModal(true)}>
               <Zap size={16} /> Antecipar Recebíveis
             </button>
           </div>

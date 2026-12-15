@@ -103,7 +103,7 @@ export default function FinanceBalancesPage({ events, notify, onNavigate }: Prop
             <button className="tool-btn" onClick={exportBalancesCSV} title="Exportar CSV">
               <Download size={15} /> Exportar
             </button>
-            <button className="primary-btn" onClick={() => handleOpenPayout()}>
+            <button data-perm="create" className="primary-btn" onClick={() => handleOpenPayout()}>
               <Banknote size={16} /> Solicitar Repasse
             </button>
           </div>
@@ -236,7 +236,7 @@ export default function FinanceBalancesPage({ events, notify, onNavigate }: Prop
                     <span>{brl(b.blocked)}</span>
                   </td>
                   <td style={{ textAlign: 'center' }}>
-                    <button
+                    <button data-perm="create"
                       className="primary-btn compact-btn"
                       onClick={() => handleOpenPayout(b)}
                       title="Solicitar Repasse deste Evento"
@@ -304,7 +304,7 @@ export default function FinanceBalancesPage({ events, notify, onNavigate }: Prop
 
             <div className="utm-modal-actions">
               <button className="btn secondary" onClick={() => setShowPayoutModal(false)}>Cancelar</button>
-              <button
+              <button data-perm="edit"
                 className="btn primary"
                 onClick={() => {
                   setShowPayoutModal(false)

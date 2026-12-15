@@ -139,7 +139,7 @@ export default function AccountingEntriesPage({ events, notify, onNavigate }: Pr
             <button className="tool-btn" onClick={exportEntriesCSV} title="Exportar CSV">
               <Download size={15} /> Exportar Lançamentos
             </button>
-            <button className="primary-btn" onClick={() => setShowAddModal(true)}>
+            <button data-perm="create" className="primary-btn" onClick={() => setShowAddModal(true)}>
               <Plus size={16} /> Novo Lançamento Manual
             </button>
           </div>

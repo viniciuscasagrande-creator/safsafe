@@ -133,7 +133,7 @@ export default function FinancePayablesPage({ events, notify, onNavigate }: Prop
             <button className="tool-btn" onClick={exportPayablesCSV} title="Exportar CSV">
               <Download size={15} /> Exportar CSV
             </button>
-            <button className="primary-btn" onClick={() => setShowAddModal(true)}>
+            <button data-perm="create" className="primary-btn" onClick={() => setShowAddModal(true)}>
               <Plus size={16} /> Nova Conta a Pagar
             </button>
           </div>
@@ -403,7 +403,7 @@ export default function FinancePayablesPage({ events, notify, onNavigate }: Prop
                 <button type="button" className="btn secondary" onClick={() => setShowAddModal(false)}>
                   Cancelar
                 </button>
-                <button type="submit" className="btn primary">
+                <button data-perm="create" type="submit" className="btn primary">
                   <Plus size={15} /> Agendar Pagamento
                 </button>
               </div>

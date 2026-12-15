@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState, type Dispatch, type FormEvent, type SetStateAction } from 'react'
-import { KeyRound, LogOut, Pencil, Plus, Search, ShieldCheck, UserCheck, UserCog, UserX, Users } from 'lucide-react'
+import { KeyRound, LockOpen, LogOut, Pencil, Plus, Search, ShieldCheck, UserCheck, UserCog, UserX, Users } from 'lucide-react'
 import Modal from '../../components/ui/Modal'
 import { roleLabel, type AppUser, type Producer, type Role } from '../../auth/model'
-import { createUser, getUsers, revokeUserSessions, setUserStatus, updateUser } from '../../services/api'
+import { createUser, getSecurity, getUsers, revokeUserSessions, setUserStatus, unlockUser, updateUser } from '../../services/api'
 import { Empty, Kpi, num } from '../marketing/shared'
 
 type Props = { users: AppUser[]; setUsers: Dispatch<SetStateAction<AppUser[]>>; currentUser: AppUser; producers: Producer[]; notify: (m: string) => void }
@@ -33,8 +33,13 @@ export default function UsersPage({ users, setUsers, currentUser, producers, not
   const [form, setForm] = useState(blank)
   const [busy, setBusy] = useState(false)
 
+  const [passwordRule, setPasswordRule] = useState('Mínimo de 8 caracteres.')
   const reload = () => getUsers().then(setUsers).catch(e => notify(e.message))
-  useEffect(() => { reload() }, [])
+  useEffect(() => { reload(); getSecurity().then(r => setPasswordRule(r.passwordRule)).catch(() => {}) }, [])
+  const isLocked = (u: AppUser) => !!u.lockedUntil && new Date(u.lockedUntil).getTime() > Date.now()
+  const unlock = async (u: AppUser) => {
+    try { await unlockUser(u.id); notify(`${u.name} desbloqueado.`); reload() } catch (err: any) { notify(err.message) }
+  }
 
   const producerName = (id: number | null) => (id ? producers.find(p => p.id === id)?.name || `Produtora #${id}` : 'Todas as produtoras')
   const scoped = useMemo(() => users.filter(u => globalViewer || u.producerId === currentUser.producerId), [users, globalViewer, currentUser])
@@ -128,9 +133,12 @@ export default function UsersPage({ users, setUsers, currentUser, producers, not
                     <td><span className={`role-chip role-${u.role}`}>{roleLabel[u.role] || u.role}</span></td>
                     <td>{producerName(u.producerId)}</td>
                     <td>{lastSeen(u.lastLogin)}</td>
-                    <td><span className={`status-badge ${u.status === 'ativo' ? 'green' : 'gray'}`}>{u.status === 'ativo' ? 'ativo' : 'desativado'}</span></td>
+                    <td>{isLocked(u)
+                      ? <span className="status-badge red" title={`Bloqueado até ${new Date(u.lockedUntil!).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`}>bloqueado</span>
+                      : <span className={`status-badge ${u.status === 'ativo' ? 'green' : 'gray'}`}>{u.status === 'ativo' ? 'ativo' : 'desativado'}</span>}</td>
                     <td>
                       <div className="row-actions">
+                        {canEdit(u) && isLocked(u) && <button className="icon-action" title="Desbloquear login" onClick={() => unlock(u)}><LockOpen size={14} /></button>}
                         {canEdit(u) && <button className="icon-action" title="Editar" onClick={() => openModal(u)}><Pencil size={14} /></button>}
                         {canEdit(u) && u.id !== currentUser.id && u.status === 'ativo' && <button className="icon-action" title="Encerrar sessões abertas" onClick={() => revoke(u)}><LogOut size={14} /></button>}
                         {canEdit(u) && u.id !== currentUser.id && (
@@ -169,7 +177,8 @@ export default function UsersPage({ users, setUsers, currentUser, producers, not
             </label>
           )}
           <label className="wide">{modal === 'new' ? 'Senha inicial' : <span className="label-icon"><KeyRound size={13} /> Nova senha (opcional)</span>}
-            <input type="password" autoComplete="new-password" required={modal === 'new'} minLength={8} value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} placeholder="Mínimo de 8 caracteres" />
+            <input type="password" autoComplete="new-password" required={modal === 'new'} value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} placeholder={passwordRule} />
+            <small className="field-hint">{passwordRule}</small>
           </label>
           <p className="modal-hint wide">{isGlobal(form.role) ? 'Perfil global: acessa todas as produtoras.' : `Acesso restrito a ${producerName(form.producerId)}.`}{editingSelf && ' Você não pode alterar o próprio perfil.'}</p>
         </form>

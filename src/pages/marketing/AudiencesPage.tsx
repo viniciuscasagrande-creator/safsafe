@@ -82,10 +82,10 @@ export default function AudiencesPage({ producerId, producerName, notify, onNavi
       <article className="growth-panel">
         <div className="list-toolbar">
           <div className="panel-head"><div><h3>Públicos</h3><p>{loading ? 'Carregando...' : `${rows.length} público(s)`}</p></div></div>
-          <div className="page-actions"><button className="btn secondary" onClick={() => onNavigate('remarketing-segments')}><GitBranch size={16} /> Segmentações</button><button className="btn primary" onClick={() => setOpen(true)}><Plus size={16} /> Novo público</button></div>
+          <div className="page-actions"><button className="btn secondary" onClick={() => onNavigate('remarketing-segments')}><GitBranch size={16} /> Segmentações</button><button data-perm="create" className="btn primary" onClick={() => setOpen(true)}><Plus size={16} /> Novo público</button></div>
         </div>
         {!loading && !rows.length ? (
-          <Empty icon={Users} title="Nenhum público ainda" text="Crie um público a partir de uma segmentação."><button className="btn primary" onClick={() => setOpen(true)}><Plus size={16} /> Novo público</button></Empty>
+          <Empty icon={Users} title="Nenhum público ainda" text="Crie um público a partir de uma segmentação."><button data-perm="create" className="btn primary" onClick={() => setOpen(true)}><Plus size={16} /> Novo público</button></Empty>
         ) : (
           <div className="table-scroll">
             <table className="growth-table">
@@ -102,8 +102,8 @@ export default function AudiencesPage({ producerId, producerName, notify, onNavi
                       <div className="row-actions">
                         <button className="icon-action" disabled={busy === a.id} title="Recalcular" onClick={() => act(a.id, () => refreshAudience(a.id), 'Público recalculado.')}><RefreshCw size={14} /></button>
                         <button className="icon-action" disabled={busy === a.id || !a.size} onClick={() => download(a)}><Download size={14} /> CSV</button>
-                        <button className="icon-action" onClick={() => act(a.id, () => updateAudience(a.id, { status: a.status === 'ativo' ? 'pausado' : 'ativo' }), 'Status atualizado.')}>{a.status === 'ativo' ? 'Pausar' : 'Ativar'}</button>
-                        <button className="icon-action danger" title="Excluir" onClick={() => remove(a)}><Trash2 size={15} /></button>
+                        <button data-perm="edit" className="icon-action" onClick={() => act(a.id, () => updateAudience(a.id, { status: a.status === 'ativo' ? 'pausado' : 'ativo' }), 'Status atualizado.')}>{a.status === 'ativo' ? 'Pausar' : 'Ativar'}</button>
+                        <button data-perm="delete" className="icon-action danger" title="Excluir" onClick={() => remove(a)}><Trash2 size={15} /></button>
                       </div>
                     </td>
                   </tr>
@@ -115,11 +115,11 @@ export default function AudiencesPage({ producerId, producerName, notify, onNavi
       </article>
 
       <Modal open={open} onClose={() => setOpen(false)} title="Novo público" description="Lista gerada a partir de uma segmentação, no formato da plataforma de destino." icon={Users}
-        footer={segments.length ? <><button className="btn secondary" onClick={() => setOpen(false)}>Cancelar</button><button className="btn primary" form="audience-form" disabled={busy === 0}><Plus size={16} /> Criar público</button></> : undefined}>
+        footer={segments.length ? <><button className="btn secondary" onClick={() => setOpen(false)}>Cancelar</button><button data-perm="create" className="btn primary" form="audience-form" disabled={busy === 0}><Plus size={16} /> Criar público</button></> : undefined}>
         <form id="audience-form" className="modal-form-grid" onSubmit={submit}>
           {!segments.length && !loading ? (
             <Empty icon={GitBranch} title="Crie uma segmentação primeiro" text="O público usa as regras de uma segmentação para saber quem entra.">
-              <button type="button" className="btn primary" onClick={() => onNavigate('remarketing-segments')}><GitBranch size={16} /> Criar segmentação</button>
+              <button data-perm="create" type="button" className="btn primary" onClick={() => onNavigate('remarketing-segments')}><GitBranch size={16} /> Criar segmentação</button>
             </Empty>
           ) : (
             <>

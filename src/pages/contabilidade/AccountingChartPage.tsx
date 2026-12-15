@@ -126,7 +126,7 @@ export default function AccountingChartPage({ events, notify, onNavigate }: Prop
             <button className="tool-btn" onClick={exportChartCSV} title="Exportar CSV">
               <Download size={15} /> Exportar Plano
             </button>
-            <button className="primary-btn" onClick={() => setShowAddModal(true)}>
+            <button data-perm="create" className="primary-btn" onClick={() => setShowAddModal(true)}>
               <Plus size={16} /> Nova Conta Contábil
             </button>
           </div>
@@ -418,7 +418,7 @@ export default function AccountingChartPage({ events, notify, onNavigate }: Prop
                 <button type="button" className="btn secondary" onClick={() => setShowAddModal(false)}>
                   Cancelar
                 </button>
-                <button type="submit" className="btn primary">
+                <button data-perm="create" type="submit" className="btn primary">
                   <Plus size={15} /> Cadastrar Conta
                 </button>
               </div>

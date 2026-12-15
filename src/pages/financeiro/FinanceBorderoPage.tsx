@@ -148,7 +148,7 @@ export default function FinanceBorderoPage({ events, notify, onNavigate }: Props
                   <Download size={16} /> Baixar PDF
                 </button>
                 {item.status !== 'Assinado' && (
-                  <button
+                  <button data-perm="edit"
                     className="primary-btn"
                     onClick={() => setSigningItem(item)}
                     title="Assinar Borderô Digitalmente"
@@ -270,7 +270,7 @@ export default function FinanceBorderoPage({ events, notify, onNavigate }: Props
 
             <div className="utm-modal-actions">
               <button className="btn secondary" onClick={() => setSigningItem(null)}>Cancelar</button>
-              <button className="btn primary" onClick={handleSignConfirm}>
+              <button data-perm="edit" className="btn primary" onClick={handleSignConfirm}>
                 <FileSignature size={15} /> Confirmar Assinatura Digital
               </button>
             </div>

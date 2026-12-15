@@ -2,7 +2,7 @@ export type Role = 'admin-master' | 'admin' | 'producer-admin' | 'producer-finan
 export type Producer = { id:number; name:string; document:string; status:'ativo'|'inativo' }
 export type AppUser = {
   id:number; name:string; email:string; password?:string; role:Role; producerId:number|null;
-  status:'ativo'|'inativo'; lastLogin?:string
+  status:'ativo'|'inativo'; lastLogin?:string; lockedUntil?:string|null
   /** Matriz efetiva vinda do servidor (login e /auth/me). Ausente no modo demonstração. */
   permissions?:Record<string,Record<'view'|'create'|'edit'|'delete',boolean>>
 }
@@ -46,3 +46,9 @@ function baseAccess(user:AppUser, area:'events'|'finance'|'pos'|'admin'|'marketi
   if(area==='sac') return ['producer-admin','producer-operation','viewer'].includes(user.role)
   return ['producer-admin','producer-operation','producer-marketing','viewer'].includes(user.role)
 }
+
+/** Páginas que só fazem sentido com permissão de escrita (abrir formulário de criação/edição). */
+const PAGE_ACTION:Record<string,[string,'create'|'edit']>={
+  'new-event':['events','create'],'edit-event':['events','edit'],'marketing-create':['marketing','create'],'sac-new':['sac','create'],
+}
+export function pageAllowed(user:AppUser,page:string){const need=PAGE_ACTION[page];return !need||can(user,need[0],need[1])}

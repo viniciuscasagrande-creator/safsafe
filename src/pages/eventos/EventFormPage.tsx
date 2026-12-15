@@ -28,7 +28,7 @@ export default function EventFormPage({mode,event,onCancel,onSave}:Props){
   return <>
     <section className="page-head form-page-head">
       <div><button className="back-link" onClick={onCancel}><ArrowLeft size={17}/> Voltar para eventos</button><p className="eyebrow">EVENTOS / {mode==='new'?'NOVO':'EDITAR'}</p><h1>{mode==='new'?'Criar novo evento':'Editar evento'}</h1><p className="head-subtitle">Configure as informações principais, publicação e capacidade.</p></div>
-      <button className="primary-btn" onClick={submit}><Save size={18}/>{mode==='new'?'Salvar evento':'Salvar alterações'}</button>
+      <button data-perm="edit" className="primary-btn" onClick={submit}><Save size={18}/>{mode==='new'?'Salvar evento':'Salvar alterações'}</button>
     </section>
 
     <div className="wizard-steps">

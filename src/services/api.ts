@@ -320,3 +320,8 @@ export type PermissionsDoc={modules:{key:string;label:string}[];actions:PermActi
 export const getPermissions=()=>request<PermissionsDoc>('/permissions')
 export const savePermissions=(role:string,changes:{module:string;action:PermAction;allowed:boolean}[])=>request<{ok:boolean;applied:number;ignored:number}>('/permissions',{method:'PUT',body:JSON.stringify({role,changes})})
 export const resetPermissions=(role:string)=>request<{ok:boolean}>(`/permissions/${encodeURIComponent(role)}`,{method:'DELETE'})
+
+export type SecurityPolicy={passwordMinLength:number;passwordRequireMixed:boolean;sessionHours:number;lockoutEnabled:boolean;lockoutAttempts:number;lockoutMinutes:number}
+export const getSecurity=()=>request<{policy:SecurityPolicy;passwordRule:string}>('/security')
+export const saveSecurity=(policy:SecurityPolicy)=>request<{policy:SecurityPolicy;passwordRule:string}>('/security',{method:'PUT',body:JSON.stringify(policy)})
+export const unlockUser=(id:number)=>request<AppUser>(`/users/${id}/unlock`,{method:'POST'})

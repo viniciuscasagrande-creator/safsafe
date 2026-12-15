@@ -5,12 +5,13 @@ import { prisma } from '../prisma.js'
 import { globalAdmin } from '../auth.js'
 import { audit } from '../audit.js'
 import { forgetUser, requireAuth, type AuthRequest } from '../middleware/auth.js'
+import { checkPassword, getPolicy } from '../security.js'
 
 export const usersRouter = Router(); usersRouter.use(requireAuth)
 
 const roles = ['admin-master', 'admin', 'producer-admin', 'producer-finance', 'producer-operation', 'producer-marketing', 'viewer'] as const
 const globalRoles = ['admin-master', 'admin']
-const select = { id: true, name: true, email: true, role: true, producerId: true, status: true, lastLogin: true }
+const select = { id: true, name: true, email: true, role: true, producerId: true, status: true, lastLogin: true, lockedUntil: true }
 
 /** Quem pode gerenciar usuários: admins globais (todos) e producer-admin (só da própria produtora). */
 function canManage(req: AuthRequest) { return globalAdmin(req.auth!.role) || req.auth!.role === 'producer-admin' }
@@ -42,9 +43,11 @@ usersRouter.post('/', async (req: AuthRequest, res) => {
   if (!canManage(req)) return res.status(403).json({ message: 'Sem permissão.' })
   const p = z.object({
     name: z.string().trim().min(2, 'informe o nome'), email: z.string().trim().email('e-mail inválido'),
-    password: z.string().min(8, 'a senha precisa de 8 caracteres'), role: z.enum(roles), producerId: z.number().int().positive().nullable().optional(),
+    password: z.string().min(1, 'informe a senha'), role: z.enum(roles), producerId: z.number().int().positive().nullable().optional(),
   }).parse(req.body)
   if (!canGrant(req, p.role)) return res.status(403).json({ message: 'Perfil não permitido para você.' })
+  const weak = checkPassword(p.password, await getPolicy())
+  if (weak) return res.status(400).json({ message: weak })
   const prod = await resolveProducer(req, p.role, p.producerId)
   if ('error' in prod) return res.status(400).json({ message: prod.error })
   const email = p.email.toLowerCase()
@@ -61,9 +64,10 @@ usersRouter.patch('/:id', async (req: AuthRequest, res) => {
   if ('error' in found) return res.status(found.error![0]).json({ message: found.error![1] })
   const p = z.object({
     name: z.string().trim().min(2, 'informe o nome').optional(), role: z.enum(roles).optional(),
-    producerId: z.number().int().positive().nullable().optional(), password: z.string().min(8, 'a senha precisa de 8 caracteres').optional(),
+    producerId: z.number().int().positive().nullable().optional(), password: z.string().min(1).optional(),
   }).parse(req.body)
   const role = p.role ?? found.target.role
+  if (p.password) { const weak = checkPassword(p.password, await getPolicy()); if (weak) return res.status(400).json({ message: weak }) }
   if (id === req.auth!.id && p.role && p.role !== found.target.role) return res.status(400).json({ message: 'Você não pode alterar o próprio perfil.' })
   if (!canGrant(req, role)) return res.status(403).json({ message: 'Perfil não permitido para você.' })
   const prod = await resolveProducer(req, role, p.producerId !== undefined ? p.producerId : found.target.producerId)
@@ -103,4 +107,14 @@ usersRouter.post('/:id/revoke-sessions', async (req: AuthRequest, res) => {
   forgetUser(id)
   await audit(req, req.auth!.id, req.auth!.producerId ?? null, 'revoke-sessions', 'user', String(id))
   res.json({ ok: true })
+})
+
+usersRouter.post('/:id/unlock', async (req: AuthRequest, res) => {
+  if (!canManage(req)) return res.status(403).json({ message: 'Sem permissão.' })
+  const id = Number(req.params.id)
+  const found = await loadTarget(req, id)
+  if ('error' in found) return res.status(found.error![0]).json({ message: found.error![1] })
+  const u = await prisma.user.update({ where: { id }, data: { failedLogins: 0, lockedUntil: null }, select })
+  await audit(req, req.auth!.id, found.target.producerId, 'unlock', 'user', String(id))
+  res.json(u)
 })

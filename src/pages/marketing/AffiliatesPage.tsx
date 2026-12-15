@@ -78,10 +78,10 @@ export default function AffiliatesPage({ producerId, producerName, events, notif
       <article className="growth-panel">
         <div className="list-toolbar">
           <div className="panel-head"><div><h3>Afiliados</h3><p>{loading ? 'Carregando...' : `${rows.length} afiliado(s)`}</p></div></div>
-          <div className="page-actions"><button className="btn primary" onClick={() => setOpen(true)}><Plus size={16} /> Novo afiliado</button></div>
+          <div className="page-actions"><button data-perm="create" className="btn primary" onClick={() => setOpen(true)}><Plus size={16} /> Novo afiliado</button></div>
         </div>
         {!loading && !rows.length ? (
-          <Empty icon={UsersRound} title="Nenhum afiliado ainda" text="Cadastre o primeiro parceiro: o link exclusivo é criado automaticamente."><button className="btn primary" onClick={() => setOpen(true)}><Plus size={16} /> Novo afiliado</button></Empty>
+          <Empty icon={UsersRound} title="Nenhum afiliado ainda" text="Cadastre o primeiro parceiro: o link exclusivo é criado automaticamente."><button data-perm="create" className="btn primary" onClick={() => setOpen(true)}><Plus size={16} /> Novo afiliado</button></Empty>
         ) : (
           <div className="table-scroll">
             <table className="growth-table">
@@ -98,7 +98,7 @@ export default function AffiliatesPage({ producerId, producerName, events, notif
                     <td>
                       <div className="row-actions">
                         <button className="icon-action" onClick={() => openSales(a)}>Vendas</button>
-                        <button className="icon-action" onClick={() => toggle(a)}>{a.status === 'ativo' ? 'Pausar' : 'Ativar'}</button>
+                        <button data-perm="edit" className="icon-action" onClick={() => toggle(a)}>{a.status === 'ativo' ? 'Pausar' : 'Ativar'}</button>
                       </div>
                       </td>
                     </tr>
@@ -110,7 +110,7 @@ export default function AffiliatesPage({ producerId, producerName, events, notif
         </article>
 
       <Modal open={open} onClose={() => setOpen(false)} title="Novo afiliado" description="Cada afiliado recebe um link rastreável exclusivo para divulgar." icon={UsersRound} size="lg"
-        footer={<><button className="btn secondary" onClick={() => setOpen(false)}>Cancelar</button><button className="btn primary" form="affiliate-form" disabled={busy}><Plus size={16} /> {busy ? 'Salvando...' : 'Criar afiliado'}</button></>}>
+        footer={<><button className="btn secondary" onClick={() => setOpen(false)}>Cancelar</button><button data-perm="create" className="btn primary" form="affiliate-form" disabled={busy}><Plus size={16} /> {busy ? 'Salvando...' : 'Criar afiliado'}</button></>}>
         <form id="affiliate-form" className="modal-form-grid" onSubmit={submit}>
           <label>Nome<input required value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="Ex.: Promoter João, Rádio X" /></label>
           <div className="two">

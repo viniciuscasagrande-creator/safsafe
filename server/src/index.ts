@@ -22,6 +22,7 @@ import { communicationRouter } from './routes/communication.js'
 import { trackingPublicRouter } from './routes/trackingPublic.js'
 import { growthRouter } from './routes/growth.js'
 import { permissionsRouter } from './routes/permissions.js'
+import { securityRouter } from './routes/security.js'
 
 const app=express()
 app.use(helmet())
@@ -58,6 +59,7 @@ app.use('/api/support',supportRouter)
 app.use('/api/communication',communicationRouter)
 app.use('/api/audit',auditRouter)
 app.use('/api/permissions',permissionsRouter)
+app.use('/api/security',securityRouter)
 app.use((_req,res)=>res.status(404).json({message:'Rota não encontrada.'}))
 app.use(errorHandler)
 

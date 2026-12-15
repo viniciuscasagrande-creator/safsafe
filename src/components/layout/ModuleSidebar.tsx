@@ -1,5 +1,5 @@
 import { useEffect, useState, type ComponentType, type ReactNode } from 'react'
-import { canAccess, type AppUser } from '../../auth/model'
+import { canAccess, pageAllowed, type AppUser } from '../../auth/model'
 import {
   ArrowLeft, WalletCards, HandCoins, TrendingUp, ReceiptText, TrendingDown, Landmark, PenTool, Scale,
   ChartNoAxesCombined, Split, Brain, CreditCard, Settings, ShieldCheck, LayoutDashboard, Ticket,
@@ -153,6 +153,7 @@ export default function ModuleSidebar({ module, page, onNavigate, onHome, canAdm
   const showRemarketing = !user || canAccess(user, 'remarketing')
   const visibleMain = mainItems.filter(it => {
     if (it.key === 'new-event' && user && !['producer-admin', 'admin-master', 'admin'].includes(user.role)) return false
+    if (user && !pageAllowed(user, it.key)) return false
     if (it.key === 'admin-hub' && !canAdmin) return false
     if (it.key === 'marketing-hub' && !showMarketing) return false
     if (it.key === 'remarketing-hub' && !showRemarketing) return false

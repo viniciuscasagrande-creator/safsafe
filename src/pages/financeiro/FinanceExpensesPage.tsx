@@ -127,7 +127,7 @@ export default function FinanceExpensesPage({ events, notify, onNavigate }: Prop
             <button className="tool-btn" onClick={exportExpensesCSV} title="Exportar CSV">
               <Download size={15} /> Exportar CSV
             </button>
-            <button className="primary-btn" onClick={() => setShowAddModal(true)}>
+            <button data-perm="create" className="primary-btn" onClick={() => setShowAddModal(true)}>
               <Plus size={16} /> Nova Despesa
             </button>
           </div>

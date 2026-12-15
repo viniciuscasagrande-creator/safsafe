@@ -90,11 +90,11 @@ export default function SegmentsPage({ producerId, producerName, events, notify,
           <div><h3>Segmentações salvas</h3><p>{loading ? 'Carregando...' : `${rows.length} segmentação(ões)`}</p></div>
           <div className="page-actions">
             <button className="btn secondary" onClick={() => onNavigate('remarketing-audiences')}><Users size={16} /> Públicos</button>
-            <button className="btn primary" onClick={() => setOpen(true)}><Plus size={16} /> Nova segmentação</button>
+            <button data-perm="create" className="btn primary" onClick={() => setOpen(true)}><Plus size={16} /> Nova segmentação</button>
           </div>
         </div>
         {!loading && !rows.length ? (
-          <Empty icon={GitBranch} title="Nenhuma segmentação salva" text="Crie uma segmentação para usá-la em públicos."><button className="btn primary" onClick={() => setOpen(true)}><Plus size={16} /> Nova segmentação</button></Empty>
+          <Empty icon={GitBranch} title="Nenhuma segmentação salva" text="Crie uma segmentação para usá-la em públicos."><button data-perm="create" className="btn primary" onClick={() => setOpen(true)}><Plus size={16} /> Nova segmentação</button></Empty>
         ) : (
           <div className="table-scroll">
             <table className="growth-table">
@@ -106,7 +106,7 @@ export default function SegmentsPage({ producerId, producerName, events, notify,
                     <td><small>{describeRules(s.rules, events)}</small></td>
                     <td>{s._count?.audiences || 0}</td>
                     <td>{new Date(s.createdAt).toLocaleDateString('pt-BR')}</td>
-                    <td><button className="icon-action danger" title="Excluir" onClick={() => remove(s)}><Trash2 size={15} /></button></td>
+                    <td><button data-perm="delete" className="icon-action danger" title="Excluir" onClick={() => remove(s)}><Trash2 size={15} /></button></td>
                   </tr>
                 ))}
               </tbody>
@@ -116,7 +116,7 @@ export default function SegmentsPage({ producerId, producerName, events, notify,
       </article>
 
       <Modal open={open} onClose={() => setOpen(false)} title="Nova segmentação" description="Defina quem entra. A prévia mostra quantos contatos atendem às regras antes de salvar." icon={GitBranch} size="xl"
-        footer={<><button type="button" className="btn secondary" disabled={busy} onClick={runPreview}><Eye size={16} /> Pré-visualizar</button><button className="btn primary" form="segment-form" disabled={busy}><Plus size={16} /> Salvar segmentação</button></>}>
+        footer={<><button type="button" className="btn secondary" disabled={busy} onClick={runPreview}><Eye size={16} /> Pré-visualizar</button><button data-perm="edit" className="btn primary" form="segment-form" disabled={busy}><Plus size={16} /> Salvar segmentação</button></>}>
         <div className="segment-builder">
           <form id="segment-form" className="modal-form-grid" onSubmit={submit}>
             <label>Nome<input required value={form.name} onChange={e => set({ name: e.target.value })} placeholder="Ex.: Compraram em 2026, sem compra há 90 dias" /></label>

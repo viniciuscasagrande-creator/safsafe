@@ -102,7 +102,7 @@ export default function FinanceReconciliationPage({ events, notify, onNavigate }
             <button className="tool-btn" onClick={exportReconciliationCSV} title="Exportar CSV">
               <Download size={15} /> Exportar CSV
             </button>
-            <button className="primary-btn" onClick={() => setShowImportModal(true)}>
+            <button data-perm="create" className="primary-btn" onClick={() => setShowImportModal(true)}>
               <Upload size={16} /> Importar Extrato OFX
             </button>
           </div>
@@ -258,7 +258,7 @@ export default function FinanceReconciliationPage({ events, notify, onNavigate }
                   </td>
                   <td style={{ textAlign: 'center' }}>
                     {r.status === 'Pendente' ? (
-                      <button
+                      <button data-perm="edit"
                         className="primary-btn compact-btn"
                         onClick={() => handleConciliateItem(r.id)}
                         title="Aprovar Conciliação"

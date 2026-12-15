@@ -106,11 +106,11 @@ export default function CouponsPage({ producerId, producerName, events, notify }
             <div className="page-actions">
               <label className="search-inline"><Search size={15} /><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Buscar código ou descrição" /></label>
               <button className="btn secondary" onClick={() => { setTestResult(''); setModal('test') }}><CheckCircle2 size={16} /> Testar cupom</button>
-              <button className="btn primary" onClick={() => setModal('new')}><Plus size={16} /> Novo cupom</button>
+              <button data-perm="create" className="btn primary" onClick={() => setModal('new')}><Plus size={16} /> Novo cupom</button>
             </div>
           </div>
           {!loading && !rows.length ? (
-            <Empty icon={Tags} title="Nenhum cupom ainda" text="Crie o primeiro cupom para oferecer descontos por evento ou para toda a produtora."><button className="btn primary" onClick={() => setModal('new')}><Plus size={16} /> Novo cupom</button></Empty>
+            <Empty icon={Tags} title="Nenhum cupom ainda" text="Crie o primeiro cupom para oferecer descontos por evento ou para toda a produtora."><button data-perm="create" className="btn primary" onClick={() => setModal('new')}><Plus size={16} /> Novo cupom</button></Empty>
           ) : (
             <div className="table-scroll">
               <table className="growth-table">
@@ -128,8 +128,8 @@ export default function CouponsPage({ producerId, producerName, events, notify }
                         <td><span className={`status-badge ${st.tone}`}>{st.label}</span></td>
                         <td>
                           <div className="row-actions">
-                            <button className="icon-action" onClick={() => toggle(c)}>{c.status === 'ativo' ? 'Pausar' : 'Ativar'}</button>
-                            {c.usedCount === 0 && <button className="icon-action danger" title="Excluir" onClick={() => remove(c)}><Trash2 size={15} /></button>}
+                            <button data-perm="edit" className="icon-action" onClick={() => toggle(c)}>{c.status === 'ativo' ? 'Pausar' : 'Ativar'}</button>
+                            {c.usedCount === 0 && <button data-perm="delete" className="icon-action danger" title="Excluir" onClick={() => remove(c)}><Trash2 size={15} /></button>}
                           </div>
                         </td>
                       </tr>
@@ -142,7 +142,7 @@ export default function CouponsPage({ producerId, producerName, events, notify }
         </article>
 
       <Modal open={modal === 'new'} onClose={() => setModal(null)} title="Novo cupom" description="Desconto em % ou em R$, para um evento ou para toda a produtora." icon={Tags} size="lg"
-        footer={<><button className="btn secondary" onClick={() => setModal(null)}>Cancelar</button><button className="btn primary" form="coupon-form" disabled={busy}><Plus size={16} /> {busy ? 'Salvando...' : 'Criar cupom'}</button></>}>
+        footer={<><button className="btn secondary" onClick={() => setModal(null)}>Cancelar</button><button data-perm="create" className="btn primary" form="coupon-form" disabled={busy}><Plus size={16} /> {busy ? 'Salvando...' : 'Criar cupom'}</button></>}>
         <form id="coupon-form" className="modal-form-grid" onSubmit={submit}>
             <div className="two">
               <label>Código<input required value={form.code} onChange={e => setForm({ ...form, code: e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, '') })} placeholder="Ex.: ULTIMOLOTE10" maxLength={30} /></label>

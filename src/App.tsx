@@ -1,4 +1,5 @@
 import { Suspense, lazy, useEffect, useMemo, useState } from 'react'
+import { Eye } from 'lucide-react'
 import Header from './components/layout/Header'
 import ModuleSidebar, { type ModuleKey, type PageKey } from './components/layout/ModuleSidebar'
 import EventContextSidebar from './components/layout/EventContextSidebar'
@@ -8,7 +9,7 @@ import CommandPalette, { readList, rememberPage, type PaletteItem } from './comp
 import { events as seedEvents, type EventItem } from './data/events'
 import { participants as seedParticipants, type Participant } from './data/participants'
 import LoginPage from './pages/auth/LoginPage'
-import { canAccess, isGlobalAdmin, producers as seedProducers, seedUsers, type AppUser } from './auth/model'
+import { can, canAccess, isGlobalAdmin, pageAllowed, producers as seedProducers, seedUsers, type AppUser } from './auth/model'
 import { login as apiLogin, setApiToken, clearApiToken, hasStoredToken, getMe, getProducers, getUsers, getEvents } from './services/api'
 
 const EventsPage = lazy(() => import('./pages/eventos/EventsPage'))
@@ -212,6 +213,14 @@ function areaFor(page: PageKey): 'events' | 'finance' | 'pos' | 'admin' | 'marke
   return 'events'
 }
 
+/** Módulo de permissão (servidor) da página: igual à área, com Remarketing em Marketing e Participantes à parte. */
+function permModuleFor(page: PageKey): string {
+  const area = areaFor(page)
+  if (area === 'remarketing') return 'marketing'
+  if (area === 'events' && /participant|checkin|facial/.test(page)) return 'participants'
+  return area
+}
+
 function firstPageFor(user: AppUser): PageKey {
   if (isGlobalAdmin(user)) return 'global-dashboard'
   return 'profile-dashboard'
@@ -375,6 +384,10 @@ export default function App() {
       notify('Seu perfil não possui permissão para este módulo.')
       return
     }
+    if (!pageAllowed(user, next)) {
+      notify('Seu perfil pode consultar este módulo, mas não criar ou editar.')
+      return
+    }
     if (next === 'new-event') setSelectedEvent(null)
     setPage(next)
     rememberPage(next)
@@ -431,7 +444,13 @@ export default function App() {
     .filter(([key]) => key !== 'new-event' || ['producer-admin', 'admin-master', 'admin'].includes(user.role))
     .filter(([key]) => key !== 'global-dashboard' || isGlobalAdmin(user))
     .filter(([key]) => key === 'profile-dashboard' || canAccess(user, areaFor(key)))
+    .filter(([key]) => pageAllowed(user, key))
     .map(([key, label]) => ({ key, label }))
+
+  // Botões marcados com data-perm somem quando o perfil não tem a ação no módulo da página.
+  const permModule = permModuleFor(page)
+  const denied = (['create', 'edit', 'delete'] as const).filter(a => !can(user, permModule, a))
+  const readOnly = denied.includes('create') && denied.includes('edit') && page !== 'profile-dashboard' && page !== 'global-dashboard'
 
   return (
     <div className={`app-shell phase6-shell phase7-shell ${collapsed && !inEventContext ? 'sidebar-collapsed' : ''}`}>
@@ -490,7 +509,8 @@ export default function App() {
         </div>
       </div>
 
-      <main className="content phase6-content">
+      <main className={`content phase6-content ${denied.map(a => `perm-no-${a}`).join(' ')}`}>
+        {readOnly && <div className="readonly-banner" role="note"><Eye size={15} /> Acesso somente de leitura neste módulo.</div>}
         <Suspense fallback={<div className="page-loading">Carregando…</div>}>
         {page === 'profile-dashboard' && !isGlobalAdmin(user) && (
           <ProfileDashboardPage

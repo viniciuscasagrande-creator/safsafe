@@ -62,6 +62,8 @@ model User {
   lastLogin    DateTime?
   // Tokens emitidos antes desta data deixam de valer (desativação, troca de senha, "encerrar sessões").
   sessionsRevokedAt DateTime?
+  failedLogins      Int       @default(0)
+  lockedUntil       DateTime?
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
   audits       AuditLog[]
@@ -870,4 +872,16 @@ model RolePermission {
   updatedAt DateTime @updatedAt
 
   @@unique([role, module, action])
+}
+
+// Política global de segurança (linha única, id = 1). Ver server/src/security.ts.
+model SecurityPolicy {
+  id                   Int      @id @default(1)
+  passwordMinLength    Int      @default(8)
+  passwordRequireMixed Boolean  @default(true)
+  sessionHours         Int      @default(8)
+  lockoutEnabled       Boolean  @default(true)
+  lockoutAttempts      Int      @default(5)
+  lockoutMinutes       Int      @default(15)
+  updatedAt            DateTime @updatedAt
 }

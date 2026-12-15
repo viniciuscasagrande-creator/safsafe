@@ -68,7 +68,7 @@ export default function RecoveryCenterPage({ producerId, producerName, events, m
     <section className="growth-page">
       <EventFilter producerName={producerName || 'Produtora'} events={events} eventId={eventId} onChange={setEventId} />
       <Intro tone="remarketing" eyebrow="REMARKETING" title={titles[mode]} text={texts[mode]}>
-        <button className="btn primary" disabled={busy === -1} onClick={() => run(-1, processRecoveryQueue, r => `${r.sent} mensagem(ns) enviada(s) da fila.`)}><Send size={17} /> Processar fila</button>
+        <button data-perm="edit" className="btn primary" disabled={busy === -1} onClick={() => run(-1, processRecoveryQueue, r => `${r.sent} mensagem(ns) enviada(s) da fila.`)}><Send size={17} /> Processar fila</button>
       </Intro>
 
       <div className="growth-kpis">
@@ -87,7 +87,7 @@ export default function RecoveryCenterPage({ producerId, producerName, events, m
                 <span><b>{f.name}</b><small>{labelOf(f.channel)} · atraso {f.delayMinutes} min · {f.event?.title || 'Todos os eventos'} · {num(f.sentCount)} envio(s) · {money(f.revenueCents)}</small></span>
                 <div className="phase13-row-actions">
                   <i>{f.status}</i>
-                  <button className="icon-action" disabled={busy === f.id} onClick={() => run(f.id, () => updateAutomationFlow(f.id, { status: f.status === 'ativo' ? 'pausado' : 'ativo' }), 'Status do fluxo atualizado.')}>
+                  <button data-perm="edit" className="icon-action" disabled={busy === f.id} onClick={() => run(f.id, () => updateAutomationFlow(f.id, { status: f.status === 'ativo' ? 'pausado' : 'ativo' }), 'Status do fluxo atualizado.')}>
                     {f.status === 'ativo' ? 'Pausar' : 'Ativar'}
                   </button>
                 </div>
@@ -130,8 +130,8 @@ export default function RecoveryCenterPage({ producerId, producerName, events, m
                   <td><span className={`status-badge ${r.status === 'recuperado' ? 'green' : r.status === 'em_recuperacao' ? 'blue' : 'orange'}`}>{r.status.replace('_', ' ')}</span></td>
                   <td>
                     <div className="row-actions">
-                      {r.status === 'aberto' && <button disabled={busy === r.id} className="icon-action" onClick={() => run(r.id, () => startRecovery(r.id), 'Recuperação adicionada à fila de comunicação.')}><Send size={14} /> Recuperar</button>}
-                      {r.status === 'em_recuperacao' && <button disabled={busy === r.id} className="icon-action" onClick={() => run(r.id, () => markRecoveryRecovered(r.id), 'Venda recuperada e receita atribuída à campanha original.')}><RefreshCw size={14} /> Marcar venda</button>}
+                      {r.status === 'aberto' && <button data-perm="edit" disabled={busy === r.id} className="icon-action" onClick={() => run(r.id, () => startRecovery(r.id), 'Recuperação adicionada à fila de comunicação.')}><Send size={14} /> Recuperar</button>}
+                      {r.status === 'em_recuperacao' && <button data-perm="edit" disabled={busy === r.id} className="icon-action" onClick={() => run(r.id, () => markRecoveryRecovered(r.id), 'Venda recuperada e receita atribuída à campanha original.')}><RefreshCw size={14} /> Marcar venda</button>}
                       {r.status === 'recuperado' && <strong className="recovered-value">{money(r.revenueCents)}</strong>}
                     </div>
                   </td>

@@ -152,12 +152,12 @@ export default function AutomationCenterPage({ producerId, producerName, events,
               <select className="toolbar-select" value={status} onChange={e => setStatus(e.target.value)} aria-label="Filtrar por status">
                 <option value="">Todos os status</option><option value="ativo">Ativos</option><option value="pausado">Pausados</option><option value="rascunho">Rascunhos</option>
               </select>
-              <button className="btn primary" onClick={() => openFlow('new')}><Plus size={16} /> Nova automação</button>
+              <button data-perm="create" className="btn primary" onClick={() => openFlow('new')}><Plus size={16} /> Nova automação</button>
             </div>
           </div>
           {!loading && !flows.length ? (
             <Empty icon={Workflow} title="Nenhuma automação ainda" text="Comece por carrinho abandonado: é a jornada que mais recupera vendas.">
-              <button className="btn primary" onClick={() => openFlow('new')}><Plus size={16} /> Nova automação</button>
+              <button data-perm="create" className="btn primary" onClick={() => openFlow('new')}><Plus size={16} /> Nova automação</button>
             </Empty>
           ) : (
             <div className="table-scroll">
@@ -175,9 +175,9 @@ export default function AutomationCenterPage({ producerId, producerName, events,
                       <td><span className={`status-badge ${statusTone[f.status] || ''}`}>{f.status}</span></td>
                       <td>
                         <div className="row-actions">
-                          <button className="icon-action" onClick={() => run(() => updateAutomationFlow(f.id, { status: f.status === 'ativo' ? 'pausado' : 'ativo' }), f.status === 'ativo' ? 'Automação pausada.' : 'Automação ativada.')}>{f.status === 'ativo' ? 'Pausar' : 'Ativar'}</button>
-                          <button className="icon-action" title="Disparo de teste" onClick={() => run(() => testAutomationFlow(f.id), 'Teste executado e registrado nas execuções.')}><Play size={14} /></button>
-                          <button className="icon-action" title="Editar" onClick={() => openFlow(f)}><Pencil size={14} /></button>
+                          <button data-perm="edit" className="icon-action" onClick={() => run(() => updateAutomationFlow(f.id, { status: f.status === 'ativo' ? 'pausado' : 'ativo' }), f.status === 'ativo' ? 'Automação pausada.' : 'Automação ativada.')}>{f.status === 'ativo' ? 'Pausar' : 'Ativar'}</button>
+                          <button data-perm="edit" className="icon-action" title="Disparo de teste" onClick={() => run(() => testAutomationFlow(f.id), 'Teste executado e registrado nas execuções.')}><Play size={14} /></button>
+                          <button data-perm="edit" className="icon-action" title="Editar" onClick={() => openFlow(f)}><Pencil size={14} /></button>
                         </div>
                       </td>
                     </tr>
@@ -215,7 +215,7 @@ export default function AutomationCenterPage({ producerId, producerName, events,
         <Modal open={flowModal !== null} onClose={() => setFlowModal(null)} icon={Workflow} size="lg"
           title={flowModal === 'new' ? 'Nova automação' : 'Editar automação'}
           description={flowModal === 'new' ? 'Nasce como rascunho: nada é enviado até você ativar.' : 'Canal e evento ficam fixos depois de criada.'}
-          footer={<><button className="btn secondary" onClick={() => setFlowModal(null)}>Cancelar</button><button className="btn primary" form="flow-form" disabled={busy}><Plus size={16} /> {busy ? 'Salvando...' : flowModal === 'new' ? 'Criar automação' : 'Salvar'}</button></>}>
+          footer={<><button className="btn secondary" onClick={() => setFlowModal(null)}>Cancelar</button><button data-perm="create" className="btn primary" form="flow-form" disabled={busy}><Plus size={16} /> {busy ? 'Salvando...' : flowModal === 'new' ? 'Criar automação' : 'Salvar'}</button></>}>
           <form id="flow-form" className="modal-form-grid two" onSubmit={saveFlow}>
             <label className="wide">Nome<input required minLength={2} value={flow.name} onChange={e => setFlow({ ...flow, name: e.target.value })} placeholder="Ex.: Carrinho abandonado — 30 min" /></label>
             <label>Gatilho<select value={flow.trigger} onChange={e => setFlow({ ...flow, trigger: e.target.value })}>{triggers.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
@@ -254,12 +254,12 @@ export default function AutomationCenterPage({ producerId, producerName, events,
             <select className="toolbar-select" value={status} onChange={e => setStatus(e.target.value)} aria-label="Filtrar por status">
               <option value="">Todos</option><option value="ativo">Ativos</option><option value="inativo">Arquivados</option>
             </select>
-            <button className="btn primary" onClick={() => openTpl('new')}><Plus size={16} /> Novo template</button>
+            <button data-perm="create" className="btn primary" onClick={() => openTpl('new')}><Plus size={16} /> Novo template</button>
           </div>
         </div>
         {!loading && !templates.length ? (
           <Empty icon={ChannelIcon} title="Nenhum template ainda" text={isEmail ? 'Crie o e-mail de confirmação ou de recuperação de carrinho.' : 'Crie a mensagem de confirmação ou de carrinho abandonado.'}>
-            <button className="btn primary" onClick={() => openTpl('new')}><Plus size={16} /> Novo template</button>
+            <button data-perm="create" className="btn primary" onClick={() => openTpl('new')}><Plus size={16} /> Novo template</button>
           </Empty>
         ) : (
           <div className="template-grid">
@@ -273,11 +273,11 @@ export default function AutomationCenterPage({ producerId, producerName, events,
                 {isEmail && t.subject && <p className="template-subject">{t.subject}</p>}
                 <p className="template-body">{t.body}</p>
                 <footer>
-                  <button className="icon-action" onClick={() => openTpl(t)}><Pencil size={14} /> Editar</button>
-                  <button className="icon-action" onClick={() => openTpl(t, true)}><CopyPlus size={14} /> Duplicar</button>
+                  <button data-perm="edit" className="icon-action" onClick={() => openTpl(t)}><Pencil size={14} /> Editar</button>
+                  <button data-perm="create" className="icon-action" onClick={() => openTpl(t, true)}><CopyPlus size={14} /> Duplicar</button>
                   <span className="spacer" />
                   <button className="icon-action only" title="Copiar texto" aria-label="Copiar texto" onClick={() => copyText(t)}><Copy size={14} /></button>
-                  <button className="icon-action only" title={t.status === 'ativo' ? 'Arquivar' : 'Reativar'} aria-label={t.status === 'ativo' ? 'Arquivar' : 'Reativar'}
+                  <button data-perm="edit" className="icon-action only" title={t.status === 'ativo' ? 'Arquivar' : 'Reativar'} aria-label={t.status === 'ativo' ? 'Arquivar' : 'Reativar'}
                     onClick={() => run(() => updateMessageTemplate(t.id, { status: t.status === 'ativo' ? 'inativo' : 'ativo' }), t.status === 'ativo' ? 'Template arquivado.' : 'Template reativado.')}>
                     {t.status === 'ativo' ? <Archive size={14} /> : <RotateCcw size={14} />}
                   </button>
@@ -292,7 +292,7 @@ export default function AutomationCenterPage({ producerId, producerName, events,
       <Modal open={tplModal !== null} onClose={() => setTplModal(null)} icon={ChannelIcon} size="xl"
         title={tplModal === 'new' ? 'Novo template' : 'Editar template'}
         description="A prévia ao lado mostra a mensagem com dados de exemplo."
-        footer={<><button className="btn secondary" onClick={() => setTplModal(null)}>Cancelar</button><button className="btn primary" form="tpl-form" disabled={busy}><Plus size={16} /> {busy ? 'Salvando...' : 'Salvar template'}</button></>}>
+        footer={<><button className="btn secondary" onClick={() => setTplModal(null)}>Cancelar</button><button data-perm="edit" className="btn primary" form="tpl-form" disabled={busy}><Plus size={16} /> {busy ? 'Salvando...' : 'Salvar template'}</button></>}>
         <div className="segment-builder">
           <form id="tpl-form" className="modal-form-grid" onSubmit={saveTpl}>
             <label>Nome<input required minLength={2} value={tpl.name} onChange={e => setTpl({ ...tpl, name: e.target.value })} placeholder={isEmail ? 'Ex.: Confirmação de compra' : 'Ex.: Carrinho abandonado'} /></label>

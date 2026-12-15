@@ -71,7 +71,7 @@ const PREFIX: [string, Module][] = [
   ['/api/finance', 'finance'],
   ['/api/marketing', 'marketing'], ['/api/automation', 'marketing'], ['/api/growth', 'marketing'], ['/api/communication', 'marketing'],
   ['/api/support', 'sac'],
-  ['/api/users', 'admin'], ['/api/producers', 'admin'], ['/api/audit', 'admin'], ['/api/permissions', 'admin'],
+  ['/api/users', 'admin'], ['/api/producers', 'admin'], ['/api/audit', 'admin'], ['/api/permissions', 'admin'], ['/api/security', 'admin'],
 ]
 
 /** Leituras que qualquer usuário autenticado precisa (ex.: nome da própria produtora no topo). */

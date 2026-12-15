@@ -146,7 +146,7 @@ export function EventMetaAds({ event, onNavigate, notify, Header }: Props) {
   return (
     <div className="event-context-page">
       <Header eyebrow="MÍDIA" title="Campanhas Meta Ads" description="Campanhas de Instagram e Facebook vinculadas a este evento." event={event}
-        action={<button className="btn primary" onClick={() => onNavigate('marketing-create')}><Plus size={16} /> Nova campanha</button>} />
+        action={<button data-perm="create" className="btn primary" onClick={() => onNavigate('marketing-create')}><Plus size={16} /> Nova campanha</button>} />
       {!d ? <Loading /> : (
         <>
           <section className="growth-kpis event-context-kpis">

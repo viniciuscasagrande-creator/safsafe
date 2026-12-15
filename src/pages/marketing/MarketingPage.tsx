@@ -132,7 +132,7 @@ function Dashboard({ producerId, producerName, events, notify, onNavigate }: { p
       <EventFilter producerName={producerName} events={events} eventId={eventId} onChange={setEventId} />
       <Intro eyebrow="MARKETING & GROWTH" title="Dashboard Marketing" text={loading ? 'Carregando dados...' : `${campaigns.length} campanha(s) e ${links.length} link(s) rastreável(is) no contexto.`}>
         <button className="btn secondary" onClick={() => onNavigate('marketing-reports')}><FileBarChart size={17} /> Relatórios</button>
-        <button className="btn primary" onClick={() => onNavigate('marketing-create')}><Plus size={17} /> Criar Campanha</button>
+        <button data-perm="create" className="btn primary" onClick={() => onNavigate('marketing-create')}><Plus size={17} /> Criar Campanha</button>
       </Intro>
 
       <div className="growth-kpis">
@@ -144,7 +144,7 @@ function Dashboard({ producerId, producerName, events, notify, onNavigate }: { p
 
       {!loading && !campaigns.length && !links.length ? (
         <Empty icon={Target} title="Nenhuma campanha ainda" text="Crie a primeira campanha ou um link UTM para começar a medir resultados.">
-          <button className="btn primary" onClick={() => onNavigate('marketing-create')}><Plus size={16} /> Criar campanha</button>
+          <button data-perm="create" className="btn primary" onClick={() => onNavigate('marketing-create')}><Plus size={16} /> Criar campanha</button>
         </Empty>
       ) : (
         <div className="growth-grid">
@@ -318,7 +318,7 @@ function Campaigns({ producerId, events, createOnly, notify, onNavigate }: { pro
       <article className="growth-panel">
         <div className="list-toolbar">
           <div className="panel-head"><div><h3>Campanhas cadastradas</h3><p>{loading ? 'Carregando...' : `${rows.length} campanha(s)`}</p></div></div>
-          <div className="page-actions"><button className="btn primary" onClick={() => setOpen(true)}><Plus size={16} /> Nova campanha</button></div>
+          <div className="page-actions"><button data-perm="create" className="btn primary" onClick={() => setOpen(true)}><Plus size={16} /> Nova campanha</button></div>
         </div>
         <div className="table-scroll">
           <table className="growth-table">
@@ -329,7 +329,7 @@ function Campaigns({ producerId, events, createOnly, notify, onNavigate }: { pro
                   <td><strong>{r.name}</strong></td><td>{labelOf(r.channel)}</td>
                   <td><span className={`status-badge ${r.status === 'ativa' ? 'green' : 'orange'}`}>{r.status}</span></td>
                   <td>{r.event?.title || 'Todos'}</td><td>{money(r.revenueCents)}</td><td>{num(r.conversions)}</td>
-                  <td><button className="icon-action" onClick={() => toggle(r)}>{r.status === 'ativa' ? 'Pausar' : 'Ativar'}</button></td>
+                  <td><button data-perm="edit" className="icon-action" onClick={() => toggle(r)}>{r.status === 'ativa' ? 'Pausar' : 'Ativar'}</button></td>
                 </tr>
               ))}
               {!loading && !rows.length && <tr><td colSpan={7}>Nenhuma campanha cadastrada.</td></tr>}
@@ -339,7 +339,7 @@ function Campaigns({ producerId, events, createOnly, notify, onNavigate }: { pro
       </article>
 
       <Modal open={open} onClose={closeModal} title="Nova campanha" description="Campanha da produtora, opcionalmente vinculada a um evento." icon={Target} size="lg"
-        footer={<><button className="btn secondary" onClick={closeModal}>Cancelar</button><button className="btn primary" form="campaign-form"><Plus size={16} /> Criar campanha</button></>}>
+        footer={<><button className="btn secondary" onClick={closeModal}>Cancelar</button><button data-perm="create" className="btn primary" form="campaign-form"><Plus size={16} /> Criar campanha</button></>}>
         <form id="campaign-form" className="modal-form-grid" onSubmit={submit}>
           <label>Evento
             <select value={eventId ?? ''} onChange={e => setEventId(e.target.value ? Number(e.target.value) : undefined)}>

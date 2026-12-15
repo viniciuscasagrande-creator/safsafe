@@ -203,10 +203,10 @@ export default function FinanceDashboardPage({ events, notify, onNavigate }: Pro
             <button className="tool-btn" onClick={exportFinancialReport} title="Exportar CSV">
               <Download size={15} /> Exportar
             </button>
-            <button className="tool-btn secondary-highlight" onClick={() => setShowAdvanceModal(true)} title="Simular Antecipação">
+            <button data-perm="edit" className="tool-btn secondary-highlight" onClick={() => setShowAdvanceModal(true)} title="Simular Antecipação">
               <Zap size={15} /> Antecipar
             </button>
-            <button className="primary-btn" onClick={() => setShowPayoutModal(true)}>
+            <button data-perm="create" className="primary-btn" onClick={() => setShowPayoutModal(true)}>
               <Plus size={16} /> Solicitar Repasse
             </button>
           </div>
@@ -480,7 +480,7 @@ export default function FinanceDashboardPage({ events, notify, onNavigate }: Pro
             )}
 
             {activeTab === 'payouts' && (
-              <button className="primary-btn compact-btn" onClick={() => setShowPayoutModal(true)}>
+              <button data-perm="create" className="primary-btn compact-btn" onClick={() => setShowPayoutModal(true)}>
                 <Plus size={14} /> Solicitar Novo Repasse
               </button>
             )}
@@ -769,7 +769,7 @@ export default function FinanceDashboardPage({ events, notify, onNavigate }: Pro
                 <button type="button" className="btn secondary" onClick={() => setShowPayoutModal(false)}>
                   Cancelar
                 </button>
-                <button type="submit" className="btn primary">
+                <button data-perm="edit" type="submit" className="btn primary">
                   <Banknote size={15} /> Confirmar Solicitação de Repasse
                 </button>
               </div>

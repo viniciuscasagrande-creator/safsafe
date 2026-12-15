@@ -102,7 +102,7 @@ export default function FinancePayoutsPage({ events, notify, onNavigate }: Props
         </div>
 
         <div className="finance-header-controls">
-          <button className="primary-btn" onClick={() => setShowRequestModal(true)}>
+          <button data-perm="create" className="primary-btn" onClick={() => setShowRequestModal(true)}>
             <Plus size={16} /> Solicitar Novo Repasse
           </button>
         </div>
@@ -373,7 +373,7 @@ export default function FinancePayoutsPage({ events, notify, onNavigate }: Props
                 <button type="button" className="btn secondary" onClick={() => setShowRequestModal(false)}>
                   Cancelar
                 </button>
-                <button type="submit" className="btn primary">
+                <button data-perm="edit" type="submit" className="btn primary">
                   <Banknote size={15} /> Confirmar Repasse
                 </button>
               </div>

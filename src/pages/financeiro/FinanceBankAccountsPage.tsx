@@ -86,7 +86,7 @@ export default function FinanceBankAccountsPage({ events, notify, onNavigate }: 
         </div>
 
         <div className="finance-header-controls">
-          <button className="primary-btn" onClick={() => setShowAddModal(true)}>
+          <button data-perm="create" className="primary-btn" onClick={() => setShowAddModal(true)}>
             <Plus size={16} /> Cadastrar Nova Conta
           </button>
         </div>
@@ -207,7 +207,7 @@ export default function FinanceBankAccountsPage({ events, notify, onNavigate }: 
                   <Copy size={14} /> Copiar PIX
                 </button>
 
-                <button
+                <button data-perm="create"
                   className="primary-btn compact-btn"
                   onClick={() => onNavigate?.('finance-payouts')}
                   title="Solicitar Repasse nesta Conta"
@@ -352,7 +352,7 @@ export default function FinanceBankAccountsPage({ events, notify, onNavigate }: 
                 <button type="button" className="btn secondary" onClick={() => setShowAddModal(false)}>
                   Cancelar
                 </button>
-                <button type="submit" className="btn primary">
+                <button data-perm="create" type="submit" className="btn primary">
                   <Building size={15} /> Cadastrar Conta Bancária
                 </button>
               </div>
