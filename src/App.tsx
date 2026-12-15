@@ -222,6 +222,11 @@ function permModuleFor(page: PageKey): string {
   return area
 }
 
+/** Pode abrir a página: área pela regra base e "visualizar" no módulo de permissão dela. */
+function canView(user: AppUser, page: PageKey) {
+  return canAccess(user, areaFor(page)) && can(user, permModuleFor(page), 'view')
+}
+
 function firstPageFor(user: AppUser): PageKey {
   if (isGlobalAdmin(user)) return 'global-dashboard'
   return 'profile-dashboard'
@@ -325,7 +330,7 @@ export default function App() {
         // Voltando de um recarregamento automático (tela não carregou): reabre a tela que a pessoa pediu.
         const resume = sessionStorage.getItem(RESUME_KEY) as PageKey | null
         sessionStorage.removeItem(RESUME_KEY)
-        setPage(resume && resume in titleMap && canAccess(u, areaFor(resume)) && pageAllowed(u, resume) ? resume : firstPageFor(u))
+        setPage(resume && resume in titleMap && canView(u, resume) && pageAllowed(u, resume) ? resume : firstPageFor(u))
         const tasks: any[] = [loadScopeData(u, producerSelection)]
         // Todos os perfis carregam a(s) produtora(s) visíveis, para exibir o nome correto.
         tasks.push(getProducers().then(setProducers).catch(() => {}))
@@ -384,7 +389,7 @@ export default function App() {
   }
 
   const navigate = (next: PageKey) => {
-    if (next !== 'profile-dashboard' && !canAccess(user, areaFor(next))) {
+    if (next !== 'profile-dashboard' && !canView(user, next)) {
       notify('Seu perfil não possui permissão para este módulo.')
       return
     }
@@ -447,7 +452,7 @@ export default function App() {
     .filter(([key]) => !key.startsWith('event-') && key !== 'edit-event')
     .filter(([key]) => key !== 'new-event' || ['producer-admin', 'admin-master', 'admin'].includes(user.role))
     .filter(([key]) => key !== 'global-dashboard' || isGlobalAdmin(user))
-    .filter(([key]) => key === 'profile-dashboard' || canAccess(user, areaFor(key)))
+    .filter(([key]) => key === 'profile-dashboard' || canView(user, key))
     .filter(([key]) => pageAllowed(user, key))
     .map(([key, label]) => ({ key, label }))
 

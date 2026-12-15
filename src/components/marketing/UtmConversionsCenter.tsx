@@ -189,7 +189,7 @@ export default function UtmConversionsCenter({event,notify}:Props){
      <small>{event.date}</small>
     </div>
     <button className="btn secondary" onClick={exportCsv} title="Exportar dados em CSV"><Download size={16}/> Exportar</button>
-    <button className="btn primary" onClick={()=>setOpenNew(true)}><Plus size={16}/> Nova UTM</button>
+    <button data-perm="create" className="btn primary" onClick={()=>setOpenNew(true)}><Plus size={16}/> Nova UTM</button>
    </div>
   </section>
 
@@ -206,7 +206,7 @@ export default function UtmConversionsCenter({event,notify}:Props){
    <aside className="utm-dash-panel utm-link-list-panel">
     <div className="utm-panel-head">
      <div><h3>Todas as URLs rastreáveis do evento</h3><span>{visibleLinks.length} de {links.length} URLs exibidas</span></div>
-     <button className="utm-icon-btn" onClick={()=>setOpenNew(true)} title="Nova UTM"><Plus size={17}/></button>
+     <button data-perm="create" className="utm-icon-btn" onClick={()=>setOpenNew(true)} title="Nova UTM"><Plus size={17}/></button>
     </div>
     <div className="utm-list-tools">
      <div className="utm-search dark">
@@ -331,7 +331,7 @@ function CompactEmpty({onCreate}:{onCreate:()=>void}){
    <h3>Selecione uma URL para iniciar a análise</h3>
    <p>O dashboard permanece estruturado e, após a seleção, carrega métricas, funil, gráficos, pedidos e remarketing da campanha escolhida.</p>
   </div>
-  <button className="btn primary" onClick={onCreate}><Plus size={15}/> Criar UTM</button>
+  <button data-perm="create" className="btn primary" onClick={onCreate}><Plus size={15}/> Criar UTM</button>
  </section>
 }
 
@@ -620,7 +620,7 @@ function NewLinkDrawer({form,setForm,onClose,onSubmit}:{form:any;setForm:(v:any)
     </div>
     <div className="utm-drawer-actions">
      <button type="button" className="btn secondary" onClick={onClose}>Cancelar</button>
-     <button className="btn primary" type="submit"><Sparkles size={15}/> Gerar, salvar e selecionar</button>
+     <button data-perm="create" className="btn primary" type="submit"><Sparkles size={15}/> Gerar, salvar e selecionar</button>
     </div>
    </form>
   </aside>
@@ -692,7 +692,7 @@ function OrderDetailModal({action,onClose,notify}:{action:UtmJourneyAction;onClo
    </div>
    <div className="utm-modal-actions">
     <button className="btn secondary" onClick={onClose}>Fechar</button>
-    <button className="btn primary" onClick={()=>{notify(`Comprovante do pedido ${action.orderCode || ''} enviado para ${action.customerEmail || 'o cliente'}.`);onClose()}}>
+    <button data-perm="edit" className="btn primary" onClick={()=>{notify(`Comprovante do pedido ${action.orderCode || ''} enviado para ${action.customerEmail || 'o cliente'}.`);onClose()}}>
      <Mail size={15}/> Reenviar Comprovante
     </button>
    </div>
@@ -727,7 +727,7 @@ function RecoveryModal({dashboard,onClose,notify}:{dashboard:UtmDashboard;onClos
        <small style={{display:'block',color:'#64748b',marginTop:'3px'}}>Última atividade: {new Date(a.lastActivityAt).toLocaleString('pt-BR')}</small>
       </div>
       <div className="utm-opp-actions">
-       <button
+       <button data-perm="edit"
         className="utm-opp-btn"
         onClick={()=>{
          const msg = encodeURIComponent(`Olá ${a.customerName || ''}! Notamos que seus ingressos para ${dashboard.link.name} ainda estão reservados no carrinho. Finalize agora: ${dashboard.link.trackedUrl}`)
@@ -737,7 +737,7 @@ function RecoveryModal({dashboard,onClose,notify}:{dashboard:UtmDashboard;onClos
        >
         <MessageCircle size={14}/> Recuperar WhatsApp
        </button>
-       <button
+       <button data-perm="edit"
         className="utm-opp-btn secondary"
         onClick={()=>notify(`E-mail de recuperação disparado com cupom de desconto para ${a.customerEmail || 'o cliente'}!`)}
        >

@@ -1,5 +1,5 @@
 import { useEffect, useState, type ComponentType, type ReactNode } from 'react'
-import { canAccess, pageAllowed, type AppUser } from '../../auth/model'
+import { can, canAccess, pageAllowed, type AppUser } from '../../auth/model'
 import {
   ArrowLeft, WalletCards, HandCoins, TrendingUp, ReceiptText, TrendingDown, Landmark, PenTool, Scale,
   ChartNoAxesCombined, Split, Brain, CreditCard, Settings, ShieldCheck, LayoutDashboard, Ticket,
@@ -155,6 +155,10 @@ export default function ModuleSidebar({ module, page, onNavigate, onHome, canAdm
     if (it.key === 'new-event' && user && !['producer-admin', 'admin-master', 'admin'].includes(user.role)) return false
     if (user && !pageAllowed(user, it.key)) return false
     if (it.key === 'admin-hub' && !canAdmin) return false
+    // Módulos com permissão própria: não mostra o que o perfil não pode nem consultar.
+    if (user && ['participants', 'facial'].includes(it.key) && !can(user, 'participants')) return false
+    if (user && it.key === 'pos' && !canAccess(user, 'pos')) return false
+    if (user && it.key === 'sac-hub' && !canAccess(user, 'sac')) return false
     if (it.key === 'marketing-hub' && !showMarketing) return false
     if (it.key === 'remarketing-hub' && !showRemarketing) return false
     return true
@@ -163,11 +167,12 @@ export default function ModuleSidebar({ module, page, onNavigate, onHome, canAdm
   const term = normalize(filter.trim())
   const match = (it: Item) => !term || normalize(it.label).includes(term)
   const filtering = term.length > 0
+  const allowed = (items: Item[]) => (user ? items.filter(it => pageAllowed(user, it.key)) : items)
   const sections = [
-    { key: 'fin', label: 'Financeiro', items: showFinance ? financeItems : [], open: openFinance, toggle: () => setOpenFinance(v => !v) },
-    { key: 'acc', label: 'Contabilidade', items: showFinance ? accountingItems : [], open: openAccounting, toggle: () => setOpenAccounting(v => !v) },
-    { key: 'mkt', label: 'Marketing', items: showMarketing ? marketingItems : [], open: openMarketing, toggle: () => setOpenMarketing(v => !v) },
-    { key: 'rmk', label: 'Remarketing', items: showRemarketing ? remarketingItems : [], open: openRemarketing, toggle: () => setOpenRemarketing(v => !v) },
+    { key: 'fin', label: 'Financeiro', items: showFinance ? allowed(financeItems) : [], open: openFinance, toggle: () => setOpenFinance(v => !v) },
+    { key: 'acc', label: 'Contabilidade', items: showFinance ? allowed(accountingItems) : [], open: openAccounting, toggle: () => setOpenAccounting(v => !v) },
+    { key: 'mkt', label: 'Marketing', items: showMarketing ? allowed(marketingItems) : [], open: openMarketing, toggle: () => setOpenMarketing(v => !v) },
+    { key: 'rmk', label: 'Remarketing', items: showRemarketing ? allowed(remarketingItems) : [], open: openRemarketing, toggle: () => setOpenRemarketing(v => !v) },
   ]
   const allItems = [...visibleMain, ...sections.flatMap(s => s.items)]
   const favItems = favorites.map(k => allItems.find(i => i.key === k)).filter(Boolean) as Item[]

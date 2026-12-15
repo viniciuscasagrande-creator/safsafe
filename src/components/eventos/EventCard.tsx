@@ -40,7 +40,7 @@ export default function EventCard({event, onEdit, onLots, onDashboard, onOpen}: 
           <span><CalendarDays size={17}/>{event.date}</span>
           <div className="actions">
             <button title="Painel do evento" onClick={e=>{e.stopPropagation();onDashboard(event)}}><Settings2 size={17}/></button>
-            <button title="Editar evento" onClick={e=>{e.stopPropagation();onEdit(event)}}><Pencil size={17}/></button>
+            <button data-perm="edit" title="Editar evento" onClick={e=>{e.stopPropagation();onEdit(event)}}><Pencil size={17}/></button>
             <button title="Lotes" onClick={e=>{e.stopPropagation();onLots(event)}}><Layers3 size={18}/></button>
             <button title="Mais opções" onClick={e=>e.stopPropagation()}><MoreHorizontal size={18}/></button>
           </div>
