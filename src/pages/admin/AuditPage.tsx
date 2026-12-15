@@ -7,7 +7,7 @@ import { downloadCsv, Empty, Kpi, num } from '../marketing/shared'
 const verbs: Record<string, string> = {
   create: 'Criou', update: 'Editou', delete: 'Excluiu', status: 'Alterou status', login: 'Entrou no sistema', checkin: 'Fez check-in',
   test: 'Testou', export: 'Exportou', redeem: 'Usou', save: 'Salvou', start: 'Iniciou', complete: 'Concluiu', process: 'Processou',
-  action: 'Executou ação', sweep: 'Varredura',
+  action: 'Executou ação', sweep: 'Varredura', reset: 'Restaurou padrão', 'revoke-sessions': 'Encerrou sessões',
 }
 const resources: Record<string, string> = {
   event: 'Evento', lot: 'Lote', order: 'Pedido', participant: 'Participante', payout: 'Repasse', user: 'Usuário', producer: 'Produtora',
@@ -15,12 +15,12 @@ const resources: Record<string, string> = {
   AutomationFlow: 'Automação', MessageTemplate: 'Template de mensagem', MarketingCampaign: 'Campanha', TrackingIntegration: 'Integração',
   TrackingLink: 'Link rastreável', TrackingConfig: 'Configuração de rastreamento', TrackingAttribution: 'Atribuição UTM',
   TrackingJourneyAction: 'Jornada UTM', RecoveryAttempt: 'Fila de remarketing', RecoveryOpportunity: 'Recuperação de venda',
-  Coupon: 'Cupom', Affiliate: 'Afiliado', Segment: 'Segmentação', Audience: 'Público',
+  Coupon: 'Cupom', Affiliate: 'Afiliado', Segment: 'Segmentação', Audience: 'Público', RolePermission: 'Permissões do perfil',
 }
 type Area = 'Acessos' | 'Eventos' | 'Vendas e financeiro' | 'Marketing' | 'Outros'
 function areaOf(l: AuditEntry): Area {
   if (/^(marketing|automation|remarketing)\./.test(l.action)) return 'Marketing'
-  if (['user', 'producer', 'auth'].includes(l.resource)) return 'Acessos'
+  if (['user', 'producer', 'auth', 'RolePermission'].includes(l.resource)) return 'Acessos'
   if (['event', 'lot', 'ticket', 'participant'].includes(l.resource) || l.action === 'checkin') return 'Eventos'
   if (['order', 'payout', 'pos-terminal', 'pos-transaction'].includes(l.resource)) return 'Vendas e financeiro'
   return 'Outros'

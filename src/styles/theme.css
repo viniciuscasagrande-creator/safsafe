@@ -694,3 +694,30 @@ html, body { overflow-x: clip; }
 .app-shell .audit-detail dt { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--ds-text-3); }
 .app-shell .audit-detail dd { margin: 3px 0 0; font-size: 13.5px; color: var(--ds-text); overflow-wrap: anywhere; }
 .app-shell .audit-detail pre { margin: 0; max-height: 260px; overflow: auto; background: #0f172a; color: #e2e8f0; border-radius: 12px; padding: 14px; font-size: 12.5px; line-height: 1.5; }
+
+/* ===== Perfis e Permissões ===== */
+.app-shell .perm-layout { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 1000px) { .app-shell .perm-layout { grid-template-columns: 1fr; } }
+.app-shell .perm-roles { display: grid; gap: 4px; padding: 10px; }
+.app-shell .perm-roles button {
+  display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; align-items: center; gap: 10px; text-align: left;
+  padding: 9px 10px; border: 1px solid transparent; border-radius: 12px; background: transparent; cursor: pointer; transition: background .15s, border-color .15s;
+}
+.app-shell .perm-roles button:hover { background: var(--ds-surface-2); }
+.app-shell .perm-roles button.active { background: var(--ds-primary-soft); border-color: #c7d2fe; }
+.app-shell .perm-roles .avatar-chip { width: 32px; height: 32px; }
+.app-shell .perm-roles strong { display: block; font-size: 13.5px; color: var(--ds-text); }
+.app-shell .perm-roles small { display: block; font-size: 11.5px; color: var(--ds-text-3); }
+.app-shell .perm-lock { color: var(--ds-text-3); }
+.app-shell .perm-matrix th:not(:first-child), .app-shell .perm-matrix td:not(:first-child) { text-align: center; width: 110px; }
+.app-shell .perm-na { color: #cbd5e1; font-weight: 700; }
+.app-shell .ds-switch {
+  position: relative; width: 40px; height: 22px; border-radius: 999px; border: 0; padding: 0; cursor: pointer;
+  background: #cbd5e1; transition: background .2s var(--ds-ease), box-shadow .2s; vertical-align: middle;
+}
+.app-shell .ds-switch > span { position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(15, 23, 42, .3); transition: transform .2s var(--ds-ease); }
+.app-shell .ds-switch.on { background: var(--ds-gradient); }
+.app-shell .ds-switch.on > span { transform: translateX(18px); }
+.app-shell .ds-switch.dirty { box-shadow: 0 0 0 3px #fde68a; }
+.app-shell .ds-switch:disabled { cursor: not-allowed; opacity: .5; }
+.app-shell .ds-switch:focus-visible { outline: 0; box-shadow: var(--ds-ring); }

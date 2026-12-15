@@ -3,7 +3,7 @@ import { Eye, EyeOff, LockKeyhole, Mail, ShieldCheck } from 'lucide-react'
 import type { AppUser } from '../../auth/model'
 type Props={onLogin:(email:string,password:string,remember:boolean)=>Promise<AppUser>}
 export default function LoginPage({onLogin}:Props){
- const [email,setEmail]=useState('vinicius@diskingressos.com.br'),[password,setPassword]=useState('Produtor@123'),[remember,setRemember]=useState(true),[show,setShow]=useState(false),[error,setError]=useState(''),[loading,setLoading]=useState(false)
+ const [email,setEmail]=useState('vinicius@diskingressos.com.br'),[password,setPassword]=useState('Produtor@123'),[remember,setRemember]=useState(true),[show,setShow]=useState(false),[error,setError]=useState(()=>{if(typeof window==='undefined')return '';const m=sessionStorage.getItem('disk_session_msg')||'';sessionStorage.removeItem('disk_session_msg');return m}),[loading,setLoading]=useState(false)
  const submit=async(e:FormEvent)=>{e.preventDefault();setLoading(true);setError('');try{await onLogin(email.trim(),password,remember)}catch(err){setError(err instanceof Error?err.message:'Falha no acesso.')}finally{setLoading(false)}}
  const quickLogin=async(eMail:string,pass:string)=>{setEmail(eMail);setPassword(pass);setLoading(true);setError('');try{await onLogin(eMail,pass,true)}catch(err){setError(err instanceof Error?err.message:'Falha no acesso.')}finally{setLoading(false)}}
 

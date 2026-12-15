@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState, type Dispatch, type FormEvent, type SetStateAction } from 'react'
-import { KeyRound, Pencil, Plus, Search, ShieldCheck, UserCheck, UserCog, UserX, Users } from 'lucide-react'
+import { KeyRound, LogOut, Pencil, Plus, Search, ShieldCheck, UserCheck, UserCog, UserX, Users } from 'lucide-react'
 import Modal from '../../components/ui/Modal'
 import { roleLabel, type AppUser, type Producer, type Role } from '../../auth/model'
-import { createUser, getUsers, setUserStatus, updateUser } from '../../services/api'
+import { createUser, getUsers, revokeUserSessions, setUserStatus, updateUser } from '../../services/api'
 import { Empty, Kpi, num } from '../marketing/shared'
 
 type Props = { users: AppUser[]; setUsers: Dispatch<SetStateAction<AppUser[]>>; currentUser: AppUser; producers: Producer[]; notify: (m: string) => void }
@@ -73,6 +73,11 @@ export default function UsersPage({ users, setUsers, currentUser, producers, not
     catch (err: any) { notify(err.message) }
   }
 
+  const revoke = async (u: AppUser) => {
+    if (!confirm(`Encerrar todas as sessões abertas de ${u.name}? A pessoa precisará entrar de novo.`)) return
+    try { await revokeUserSessions(u.id); notify(`Sessões de ${u.name} encerradas.`) } catch (err: any) { notify(err.message) }
+  }
+
   const active = scoped.filter(u => u.status === 'ativo').length
   const admins = scoped.filter(u => isGlobal(u.role) || u.role === 'producer-admin').length
   const never = scoped.filter(u => !u.lastLogin).length
@@ -127,6 +132,7 @@ export default function UsersPage({ users, setUsers, currentUser, producers, not
                     <td>
                       <div className="row-actions">
                         {canEdit(u) && <button className="icon-action" title="Editar" onClick={() => openModal(u)}><Pencil size={14} /></button>}
+                        {canEdit(u) && u.id !== currentUser.id && u.status === 'ativo' && <button className="icon-action" title="Encerrar sessões abertas" onClick={() => revoke(u)}><LogOut size={14} /></button>}
                         {canEdit(u) && u.id !== currentUser.id && (
                           <button className={`icon-action ${u.status === 'ativo' ? 'danger' : ''}`} onClick={() => toggle(u)}>{u.status === 'ativo' ? 'Desativar' : 'Reativar'}</button>
                         )}
@@ -143,7 +149,7 @@ export default function UsersPage({ users, setUsers, currentUser, producers, not
 
       <Modal open={modal !== null} onClose={() => setModal(null)} icon={UserCog} size="lg"
         title={modal === 'new' ? 'Novo usuário' : 'Editar usuário'}
-        description={modal === 'new' ? 'A pessoa entra com o e-mail e a senha inicial definidos aqui.' : 'Deixe a senha em branco para mantê-la.'}
+        description={modal === 'new' ? 'A pessoa entra com o e-mail e a senha inicial definidos aqui.' : 'Deixe a senha em branco para mantê-la. Trocar a senha encerra as sessões abertas.'}
         footer={<><button className="btn secondary" onClick={() => setModal(null)}>Cancelar</button><button className="btn primary" form="user-form" disabled={busy}><Plus size={16} /> {busy ? 'Salvando...' : modal === 'new' ? 'Criar usuário' : 'Salvar'}</button></>}>
         <form id="user-form" className="modal-form-grid two" onSubmit={submit}>
           <label>Nome<input required minLength={2} value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} /></label>

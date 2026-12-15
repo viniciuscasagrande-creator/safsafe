@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { prisma } from '../prisma.js'
 import { globalAdmin } from '../auth.js'
 import { audit } from '../audit.js'
-import { requireAuth, type AuthRequest } from '../middleware/auth.js'
+import { forgetUser, requireAuth, type AuthRequest } from '../middleware/auth.js'
 
 export const usersRouter = Router(); usersRouter.use(requireAuth)
 
@@ -70,9 +70,10 @@ usersRouter.patch('/:id', async (req: AuthRequest, res) => {
   if ('error' in prod) return res.status(400).json({ message: prod.error })
   const u = await prisma.user.update({
     where: { id },
-    data: { ...(p.name ? { name: p.name } : {}), role, producerId: prod.producerId, ...(p.password ? { passwordHash: await bcrypt.hash(p.password, 12) } : {}) },
+    data: { ...(p.name ? { name: p.name } : {}), role, producerId: prod.producerId, ...(p.password ? { passwordHash: await bcrypt.hash(p.password, 12), sessionsRevokedAt: new Date() } : {}) },
     select,
   })
+  forgetUser(id)
   await audit(req, req.auth!.id, u.producerId, 'update', 'user', String(id), { name: p.name, role: p.role, producerId: p.producerId, passwordReset: !!p.password })
   res.json(u)
 })
@@ -84,7 +85,22 @@ usersRouter.patch('/:id/status', async (req: AuthRequest, res) => {
   const found = await loadTarget(req, id)
   if ('error' in found) return res.status(found.error![0]).json({ message: found.error![1] })
   const status = z.enum(['ativo', 'inativo']).parse(req.body.status)
-  const u = await prisma.user.update({ where: { id }, data: { status }, select })
+  // Desativar encerra as sessões abertas; reativar exige novo login de qualquer forma.
+  const u = await prisma.user.update({ where: { id }, data: { status, ...(status === 'inativo' ? { sessionsRevokedAt: new Date() } : {}) }, select })
+  forgetUser(id)
   await audit(req, req.auth!.id, found.target.producerId, 'status', 'user', String(id), { status })
   res.json(u)
+})
+
+usersRouter.post('/:id/revoke-sessions', async (req: AuthRequest, res) => {
+  if (!canManage(req)) return res.status(403).json({ message: 'Sem permissão.' })
+  const id = Number(req.params.id)
+  if (id !== req.auth!.id) {
+    const found = await loadTarget(req, id)
+    if ('error' in found) return res.status(found.error![0]).json({ message: found.error![1] })
+  }
+  await prisma.user.update({ where: { id }, data: { sessionsRevokedAt: new Date() } })
+  forgetUser(id)
+  await audit(req, req.auth!.id, req.auth!.producerId ?? null, 'revoke-sessions', 'user', String(id))
+  res.json({ ok: true })
 })

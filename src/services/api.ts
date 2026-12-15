@@ -166,6 +166,12 @@ async function request<T>(path:string,options:RequestInit={}){
     throw err;
   }
   const data=await r.json().catch(()=>({}));
+  // Conta desativada, senha trocada ou sessões encerradas por um admin: volta ao login com o aviso.
+  if(r.status===401&&data.code==='session-ended'&&typeof window!=='undefined'){
+    clearApiToken()
+    sessionStorage.setItem('disk_session_msg',data.message||'Sua sessão foi encerrada.')
+    window.location.assign('/login')
+  }
   if(!r.ok) throw new Error(data.message||'Erro na API');
   return data as T;
 }
@@ -175,6 +181,7 @@ export const getProducers=()=>request<Producer[]>('/producers')
 export const getUsers=()=>request<AppUser[]>('/users')
 export const createUser=(body:{name:string;email:string;password:string;role:string;producerId:number|null})=>request<AppUser>('/users',{method:'POST',body:JSON.stringify(body)})
 export const updateUser=(id:number,body:{name?:string;role?:string;producerId?:number|null;password?:string})=>request<AppUser>(`/users/${id}`,{method:'PATCH',body:JSON.stringify(body)})
+export const revokeUserSessions=(id:number)=>request<{ok:boolean}>(`/users/${id}/revoke-sessions`,{method:'POST'})
 export const setUserStatus=(id:number,status:'ativo'|'inativo')=>request<AppUser>(`/users/${id}/status`,{method:'PATCH',body:JSON.stringify({status})})
 export const createProducer=(body:{name:string;document:string})=>request<Producer>('/producers',{method:'POST',body:JSON.stringify(body)})
 export const updateProducer=(id:number,body:{name?:string;document?:string})=>request<Producer>(`/producers/${id}`,{method:'PATCH',body:JSON.stringify(body)})
@@ -306,3 +313,10 @@ export const deleteAudience=(id:number)=>request<void>(`/growth/audiences/${id}`
 export const exportAudience=(id:number)=>request<{audience:{id:number;name:string;destination:string};contacts:SegmentContact[]}>(`/growth/audiences/${id}/export`)
 export type EventMarketingOverview={event:{id:number;title:string;code:string};traffic:{clicks:number;sessions:number;convertedSessions:number;attributedRevenueCents:number;sources:Array<{source:string;links:number;clicks:number;conversions:number}>;links:Array<{id:number;name:string;source:string|null;medium:string|null;campaign:string|null;clicks:number;conversions:number}>};funnel:Record<string,{count:number;amountCents:number}>;campaigns:MarketingCampaign[];recovery:{open:number;inRecovery:number;recovered:number;potentialCents:number;recoveredCents:number;byKind:Record<string,number>};tracking:Array<{provider:string;scope:string;mode:string;externalId:string|null}>}
 export const getEventMarketingOverview=(eventId:number)=>request<EventMarketingOverview>(`/growth/events/${eventId}/overview`)
+
+export type PermAction='view'|'create'|'edit'|'delete'
+export type PermissionCell={allowed:boolean;editable:boolean}
+export type PermissionsDoc={modules:{key:string;label:string}[];actions:PermAction[];locked:{module:string;action:PermAction}[];editableRoles:string[];roles:Record<string,Record<string,Record<PermAction,PermissionCell>>>}
+export const getPermissions=()=>request<PermissionsDoc>('/permissions')
+export const savePermissions=(role:string,changes:{module:string;action:PermAction;allowed:boolean}[])=>request<{ok:boolean;applied:number;ignored:number}>('/permissions',{method:'PUT',body:JSON.stringify({role,changes})})
+export const resetPermissions=(role:string)=>request<{ok:boolean}>(`/permissions/${encodeURIComponent(role)}`,{method:'DELETE'})

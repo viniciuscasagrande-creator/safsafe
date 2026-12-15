@@ -3,6 +3,8 @@ export type Producer = { id:number; name:string; document:string; status:'ativo'
 export type AppUser = {
   id:number; name:string; email:string; password?:string; role:Role; producerId:number|null;
   status:'ativo'|'inativo'; lastLogin?:string
+  /** Matriz efetiva vinda do servidor (login e /auth/me). Ausente no modo demonstração. */
+  permissions?:Record<string,Record<'view'|'create'|'edit'|'delete',boolean>>
 }
 
 export const producers:Producer[] = [
@@ -25,7 +27,17 @@ export const roleLabel:Record<Role,string> = {
 }
 
 export function isGlobalAdmin(user:AppUser){return user.role==='admin-master'||user.role==='admin'}
+const areaModule={events:'events',finance:'finance',pos:'pos',admin:'admin',marketing:'marketing',remarketing:'marketing',sac:'sac'} as const
+/** Ação permitida pela matriz do servidor. Sem matriz (demo), não restringe. */
+export function can(user:AppUser, module:string, action:'view'|'create'|'edit'|'delete'='view'){
+  if(user.role==='admin-master'||!user.permissions) return true
+  return !!user.permissions[module]?.[action]
+}
 export function canAccess(user:AppUser, area:'events'|'finance'|'pos'|'admin'|'marketing'|'remarketing'|'sac'){
+  // A matriz só restringe: o perfil precisa ter a área pela regra base E ter "visualizar" liberado.
+  return baseAccess(user,area)&&can(user,areaModule[area],'view')
+}
+function baseAccess(user:AppUser, area:'events'|'finance'|'pos'|'admin'|'marketing'|'remarketing'|'sac'){
   if(isGlobalAdmin(user)) return true
   if(area==='admin') return user.role==='producer-admin'
   if(area==='finance') return ['producer-admin','producer-finance','viewer'].includes(user.role)

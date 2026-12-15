@@ -60,6 +60,8 @@ model User {
   producerId   Int?
   producer     Producer? @relation(fields: [producerId], references: [id])
   lastLogin    DateTime?
+  // Tokens emitidos antes desta data deixam de valer (desativação, troca de senha, "encerrar sessões").
+  sessionsRevokedAt DateTime?
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
   audits       AuditLog[]
@@ -855,4 +857,17 @@ model Audience {
 
   @@index([producerId])
   @@index([segmentId])
+}
+
+// Restrições por perfil sobre o teto definido em server/src/permissions.ts.
+// Sem linha = permitido (até o teto). allowed=false = bloqueado.
+model RolePermission {
+  id        Int      @id @default(autoincrement())
+  role      String
+  module    String
+  action    String
+  allowed   Boolean
+  updatedAt DateTime @updatedAt
+
+  @@unique([role, module, action])
 }

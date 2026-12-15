@@ -1,9 +1,125 @@
-import { useState } from 'react'
-import { ShieldCheck } from 'lucide-react'
-import { roleLabel, type Role } from '../../auth/model'
-const roles=(Object.keys(roleLabel) as Role[]).filter(r=>r!=='admin-master')
-const modules=['Eventos','Financeiro','POS / PDV','Participantes','Marketing','Administração']
-const actions=['Visualizar','Criar','Editar','Excluir']
-const defaults:Record<string,boolean>={}
-roles.forEach(r=>modules.forEach((m,mi)=>actions.forEach((a,ai)=>{defaults[`${r}|${m}|${a}`]=r==='admin'||r==='producer-admin'||(r==='producer-finance'&&m==='Financeiro'&&ai<3)||(r==='producer-operation'&&['Eventos','POS / PDV','Participantes'].includes(m)&&ai<3)||(r==='producer-marketing'&&['Eventos','Marketing'].includes(m)&&ai<3)||(r==='viewer'&&a==='Visualizar'&&!['Administração'].includes(m))})))
-export default function PermissionsPage({notify}:{notify:(m:string)=>void}){const [role,setRole]=useState<Role>('producer-admin');const [perm,setPerm]=useState(defaults);const toggle=(m:string,a:string)=>setPerm(v=>({...v,[`${role}|${m}|${a}`]:!v[`${role}|${m}|${a}`]}));return <div className="permissions-page"><div className="users-toolbar"><div><p className="eyebrow">CONTROLE DE ACESSO</p><h2>Perfis e Permissões</h2><p>Defina permissões por perfil. O backend deve aplicar as mesmas regras em cada endpoint.</p></div><button className="primary-btn" onClick={()=>notify('Matriz de permissões salva no protótipo.')}>Salvar alterações</button></div><div className="permissions-layout"><aside className="role-list">{roles.map(r=><button key={r} className={role===r?'active':''} onClick={()=>setRole(r)}><ShieldCheck size={17}/>{roleLabel[r]}</button>)}</aside><div className="permission-table-wrap"><div className="permission-heading"><strong>{roleLabel[role]}</strong><span>Permissões efetivas deste perfil</span></div><div className="table-scroll"><table className="permission-table"><thead><tr><th>Módulo</th>{actions.map(a=><th key={a}>{a}</th>)}</tr></thead><tbody>{modules.map(m=><tr key={m}><td><b>{m}</b></td>{actions.map(a=><td key={a}><label className="perm-check"><input type="checkbox" checked={!!perm[`${role}|${m}|${a}`]} onChange={()=>toggle(m,a)}/><span/></label></td>)}</tr>)}</tbody></table></div></div></div></div>}
+import { useEffect, useMemo, useState } from 'react'
+import { Lock, RotateCcw, Save, ShieldCheck, Undo2 } from 'lucide-react'
+import { roleLabel, type AppUser, type Role } from '../../auth/model'
+import { getPermissions, getUsers, resetPermissions, savePermissions, type PermAction, type PermissionsDoc } from '../../services/api'
+
+const actionLabel: Record<PermAction, string> = { view: 'Visualizar', create: 'Criar', edit: 'Editar', delete: 'Excluir' }
+type Draft = Record<string, boolean> // `${module}|${action}` -> allowed
+
+export default function PermissionsPage({ notify }: { notify: (m: string) => void }) {
+  const [doc, setDoc] = useState<PermissionsDoc | null>(null)
+  const [users, setUsers] = useState<AppUser[]>([])
+  const [role, setRole] = useState<Role>('producer-admin')
+  const [draft, setDraft] = useState<Draft>({})
+  const [busy, setBusy] = useState(false)
+
+  const load = () => getPermissions().then(setDoc).catch(e => notify(e.message))
+  useEffect(() => { load(); getUsers().then(setUsers).catch(() => {}) }, [])
+  useEffect(() => setDraft({}), [role])
+
+  const roles = useMemo(() => (doc ? Object.keys(doc.roles) as Role[] : []), [doc])
+  const cells = doc?.roles[role]
+  const editableRole = !!doc?.editableRoles.includes(role)
+  const value = (m: string, a: PermAction) => (`${m}|${a}` in draft ? draft[`${m}|${a}`] : !!cells?.[m]?.[a]?.allowed)
+  const changes = Object.entries(draft)
+    .filter(([k, v]) => { const [m, a] = k.split('|'); return cells?.[m]?.[a as PermAction]?.allowed !== v })
+    .map(([k, v]) => { const [module, action] = k.split('|'); return { module, action: action as PermAction, allowed: v } })
+
+  const restricted = (r: string) => doc ? Object.values(doc.roles[r]).reduce((n, acts) => n + Object.values(acts).filter(c => c.editable && !c.allowed).length, 0) : 0
+  const count = (r: string) => users.filter(u => u.role === r).length
+
+  const toggle = (m: string, a: PermAction) => {
+    const next = !value(m, a)
+    setDraft(d => {
+      const out = { ...d, [`${m}|${a}`]: next }
+      // Sem "visualizar" as demais ações não fazem sentido; com qualquer ação, "visualizar" volta.
+      if (a === 'view' && !next) for (const x of doc!.actions) if (x !== 'view' && cells?.[m]?.[x]?.editable) out[`${m}|${x}`] = false
+      if (a !== 'view' && next && cells?.[m]?.view?.editable) out[`${m}|view`] = true
+      return out
+    })
+  }
+  const save = async () => {
+    setBusy(true)
+    try {
+      const r = await savePermissions(role, changes)
+      notify(`Permissões de ${roleLabel[role]} salvas (${r.applied} alteração(ões)). Valem a partir da próxima ação de cada usuário.`)
+      setDraft({}); await load()
+    } catch (e: any) { notify(e.message) } finally { setBusy(false) }
+  }
+  const reset = async () => {
+    if (!confirm(`Restaurar o padrão de ${roleLabel[role]}? Todas as restrições deste perfil serão removidas.`)) return
+    setBusy(true)
+    try { await resetPermissions(role); notify('Padrão restaurado.'); setDraft({}); await load() }
+    catch (e: any) { notify(e.message) } finally { setBusy(false) }
+  }
+
+  return (
+    <section className="growth-page">
+      <div className="growth-intro growth-actions">
+        <div>
+          <p className="eyebrow">CONTROLE DE ACESSO</p><h2>Perfis e Permissões</h2>
+          <p>As regras valem no servidor para toda requisição. Aqui você só restringe: nenhum perfil ganha acesso além do que ele prevê.</p>
+        </div>
+        <div className="page-actions">
+          {changes.length > 0 && <button className="btn secondary" onClick={() => setDraft({})}><Undo2 size={16} /> Descartar</button>}
+          <button className="btn primary" disabled={!changes.length || busy || !editableRole} onClick={save}><Save size={16} /> {busy ? 'Salvando...' : changes.length ? `Salvar ${changes.length} alteração(ões)` : 'Salvar'}</button>
+        </div>
+      </div>
+
+      <div className="perm-layout">
+        <aside className="growth-panel perm-roles">
+          {roles.map(r => {
+            const n = restricted(r)
+            return (
+              <button key={r} className={role === r ? 'active' : ''} onClick={() => setRole(r)}>
+                <span className={`avatar-chip role-${r}`}><ShieldCheck size={15} /></span>
+                <span><strong>{roleLabel[r]}</strong><small>{count(r)} usuário(s){n ? ` · ${n} restrição(ões)` : ''}</small></span>
+                {!doc?.editableRoles.includes(r) && <Lock size={13} className="perm-lock" />}
+              </button>
+            )
+          })}
+        </aside>
+
+        <article className="growth-panel">
+          <div className="list-toolbar">
+            <div className="panel-head"><div><h3>{roleLabel[role]}</h3><p>{role === 'admin-master' ? 'Acesso total, não editável.' : editableRole ? 'Clique para ligar ou desligar.' : 'Só o Admin Master altera este perfil.'}</p></div></div>
+            {editableRole && restricted(role) > 0 && <div className="page-actions"><button className="btn secondary" disabled={busy} onClick={reset}><RotateCcw size={16} /> Restaurar padrão</button></div>}
+          </div>
+          {!doc ? <p className="modal-hint">Carregando...</p> : (
+            <div className="table-scroll">
+              <table className="growth-table perm-matrix">
+                <thead><tr><th>Módulo</th>{doc.actions.map(a => <th key={a}>{actionLabel[a]}</th>)}</tr></thead>
+                <tbody>
+                  {doc.modules.map(m => (
+                    <tr key={m.key}>
+                      <td><strong>{m.label}</strong></td>
+                      {doc.actions.map(a => {
+                        const c = cells?.[m.key]?.[a]
+                        const locked = doc.locked.some(l => l.module === m.key && l.action === a)
+                        if (!c || (!c.editable && !c.allowed)) return <td key={a}><span className="perm-na" title="Fora do que este perfil prevê">—</span></td>
+                        const on = value(m.key, a)
+                        const dirty = `${m.key}|${a}` in draft && c.allowed !== on
+                        return (
+                          <td key={a}>
+                            <button type="button" role="switch" aria-checked={on} aria-label={`${actionLabel[a]} ${m.label}`}
+                              className={`ds-switch ${on ? 'on' : ''} ${dirty ? 'dirty' : ''}`} disabled={!c.editable || !editableRole}
+                              title={locked ? 'Obrigatório: a lista de eventos alimenta os filtros dos outros módulos' : undefined}
+                              onClick={() => toggle(m.key, a)}><span /></button>
+                          </td>
+                        )
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <p className="modal-hint" style={{ marginTop: 12 }}>
+                — = o perfil não tem essa ação no sistema. Interruptor cinza travado = obrigatório. Alterações pendentes aparecem com contorno.
+                Usuários já conectados passam a seguir a regra na próxima ação; os menus se ajustam ao recarregar a página.
+              </p>
+            </div>
+          )}
+        </article>
+      </div>
+    </section>
+  )
+}
