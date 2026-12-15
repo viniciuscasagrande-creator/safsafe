@@ -293,6 +293,8 @@ body { background: var(--ds-bg); color: var(--ds-text); -webkit-font-smoothing: 
 .app-shell .status-badge.orange { background: var(--ds-warning-soft); color: var(--ds-warning); border-color: #fde68a; }
 .app-shell .status-badge.blue { background: var(--ds-info-soft); color: var(--ds-info); border-color: #bae6fd; }
 .app-shell .status-badge.gray { background: #f1f5f9; color: #64748b; border-color: #e2e8f0; }
+.app-shell .status-badge.red { background: #fef2f2; color: #dc2626; border-color: #fecaca; }
+.app-shell .status-badge { white-space: nowrap; }
 
 /* ---------- Funil e barras ---------- */
 .app-shell .funnel-step {
@@ -809,3 +811,30 @@ html, body { overflow-x: clip; }
 .app-shell .lots-empty { display: grid; justify-items: center; gap: 6px; padding: 40px 16px; text-align: center; color: var(--ds-text-3); }
 .app-shell .lots-empty strong { color: var(--ds-text); font-size: 15px; }
 .app-shell .lots-empty p { margin: 0 0 8px; font-size: 13px; }
+
+/* ===== Despesas ===== */
+.app-shell .exp-cats { display: grid; gap: 4px; }
+.app-shell .exp-cat { display: grid; grid-template-columns: 170px 1fr 120px; align-items: center; gap: 12px; padding: 8px 10px; border: 0; border-radius: 10px; background: none; font: inherit; font-size: 13px; color: var(--ds-text-2); text-align: left; cursor: pointer; }
+.app-shell .exp-cat:hover { background: var(--ds-surface-2); }
+.app-shell .exp-cat.active { background: #eef2ff; color: var(--ds-text); }
+.app-shell .exp-cat strong { text-align: right; color: var(--ds-text); font-variant-numeric: tabular-nums; }
+
+/* ===== Contas bancárias ===== */
+.app-shell .bank-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 16px; }
+.app-shell .bank-card { display: grid; gap: 14px; padding: 18px; border: 1px solid var(--ds-border); border-radius: 16px; background: #fff; box-shadow: 0 1px 2px rgba(15, 23, 42, .04); }
+.app-shell .bank-card.primary { border-color: #a5b4fc; box-shadow: 0 0 0 3px #eef2ff; }
+.app-shell .bank-card.inativa { background: var(--ds-surface-2); opacity: .8; }
+.app-shell .bank-card header { display: flex; align-items: center; gap: 12px; }
+.app-shell .bank-card header div { flex: 1; min-width: 0; }
+.app-shell .bank-card header strong { display: block; font-size: 15px; }
+.app-shell .bank-card header small { font-size: 12px; color: var(--ds-text-3); }
+.app-shell .bank-card header .status-badge { display: inline-flex; align-items: center; gap: 4px; }
+.app-shell .bank-code { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; flex: none; background: var(--ds-gradient); color: #fff; font-weight: 800; font-size: 13px; letter-spacing: .02em; }
+.app-shell .bank-card.inativa .bank-code { background: #94a3b8; }
+.app-shell .bank-card dl { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; margin: 0; }
+.app-shell .bank-card dl .wide { grid-column: 1 / -1; }
+.app-shell .bank-card dt { font-size: 11px; color: var(--ds-text-3); text-transform: uppercase; letter-spacing: .04em; }
+.app-shell .bank-card dd { margin: 2px 0 0; font-size: 13.5px; font-weight: 600; color: var(--ds-text); word-break: break-word; }
+.app-shell .bank-card dd small { display: block; font-weight: 500; font-size: 12px; color: var(--ds-text-3); }
+.app-shell .bank-card footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 12px; border-top: 1px dashed var(--ds-border); }
+.app-shell .bank-card footer > small { font-size: 12px; color: var(--ds-text-3); }

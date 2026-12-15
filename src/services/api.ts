@@ -331,7 +331,7 @@ export type Payout={id:number;code:string;amountCents:number;status:'solicitado'
 export type FinanceBalance={entriesCents:number;exitsCents:number;pendingCents:number;balanceCents:number}
 export const getBalance=(producerId?:number)=>request<FinanceBalance>(`/finance/balance${qs({producerId})}`)
 export const getPayouts=(producerId?:number)=>request<Payout[]>(`/finance/payouts${qs({producerId})}`)
-export const createPayout=(body:{amountCents:number;bankAccount?:string;notes?:string;producerId?:number})=>request<Payout>('/finance/payouts',{method:'POST',body:JSON.stringify(body)})
+export const createPayout=(body:{amountCents:number;bankAccount?:string;bankAccountId?:number;notes?:string;producerId?:number})=>request<Payout>('/finance/payouts',{method:'POST',body:JSON.stringify(body)})
 export const setPayoutStatus=(id:number,status:Payout['status'],notes?:string)=>request<Payout>(`/finance/payouts/${id}`,{method:'PATCH',body:JSON.stringify({status,notes})})
 
 // ===== PDV =====
@@ -354,3 +354,23 @@ export const getEventLots=(eventId:number)=>request<LotRow[]>(`/lots${qs({eventI
 export const createLot=(body:{name:string;sector?:string;priceCents:number;capacity:number;status?:string;startsAt?:string;endsAt?:string;eventId:number})=>request<LotRow>('/lots',{method:'POST',body:JSON.stringify(body)})
 export const updateLot=(id:number,body:Partial<{name:string;sector:string;priceCents:number;capacity:number;status:string;startsAt:string;endsAt:string}>)=>request<LotRow>(`/lots/${id}`,{method:'PUT',body:JSON.stringify(body)})
 export const deleteLot=(id:number)=>request<void>(`/lots/${id}`,{method:'DELETE'})
+
+// ===== Despesas / contas a pagar =====
+export type ExpenseCategory='infraestrutura'|'equipe'|'marketing'|'tecnologia'|'taxas'|'artistas'|'operacional'|'outros'
+export type PayMethod='pix'|'boleto'|'ted'|'cartao'|'dinheiro'|'debito-automatico'
+export type Expense={id:number;description:string;supplier:string;category:ExpenseCategory;amountCents:number;dueDate:string;status:'pendente'|'pago'|'cancelado';paymentMethod:PayMethod|null;documentNumber:string|null;notes:string|null;paidAt:string|null;producerId:number;eventId:number|null;event?:{id:number;title:string}|null;producer?:{name:string}}
+export type ExpenseInput={description:string;supplier:string;category:ExpenseCategory;amountCents:number;dueDate:string;paymentMethod?:PayMethod|null;documentNumber?:string|null;notes?:string|null;eventId?:number|null;producerId?:number;paidAt?:string|null}
+export const getExpenses=(producerId?:number)=>request<Expense[]>(`/finance/expenses${qs({producerId})}`)
+export const createExpense=(body:ExpenseInput)=>request<Expense>('/finance/expenses',{method:'POST',body:JSON.stringify(body)})
+export const updateExpense=(id:number,body:Partial<ExpenseInput>)=>request<Expense>(`/finance/expenses/${id}`,{method:'PATCH',body:JSON.stringify(body)})
+export const setExpenseStatus=(id:number,status:Expense['status'],extra:{paidAt?:string;paymentMethod?:PayMethod}={})=>request<Expense>(`/finance/expenses/${id}/status`,{method:'POST',body:JSON.stringify({status,...extra})})
+export const deleteExpense=(id:number)=>request<void>(`/finance/expenses/${id}`,{method:'DELETE'})
+
+// ===== Contas bancárias =====
+export type BankAccountRow={id:number;bankCode:string;bankName:string;accountType:'corrente'|'poupanca'|'pagamento';agency:string;accountNumber:string;holderName:string;holderDocument:string;pixKey:string|null;pixType:string|null;isPrimary:boolean;status:'ativa'|'inativa';producerId:number;producer?:{name:string};_count?:{payouts:number}}
+export type BankAccountInput={bankCode:string;bankName:string;accountType:BankAccountRow['accountType'];agency:string;accountNumber:string;holderName:string;holderDocument:string;pixType?:string|null;pixKey?:string|null;isPrimary?:boolean;producerId?:number}
+export const getBankAccounts=(producerId?:number)=>request<BankAccountRow[]>(`/finance/bank-accounts${qs({producerId})}`)
+export const createBankAccount=(body:BankAccountInput)=>request<BankAccountRow>('/finance/bank-accounts',{method:'POST',body:JSON.stringify(body)})
+export const updateBankAccount=(id:number,body:Partial<BankAccountInput>&{status?:'ativa'|'inativa'})=>request<BankAccountRow>(`/finance/bank-accounts/${id}`,{method:'PATCH',body:JSON.stringify(body)})
+export const setPrimaryBankAccount=(id:number)=>request<{ok:boolean}>(`/finance/bank-accounts/${id}/primary`,{method:'POST'})
+export const deleteBankAccount=(id:number)=>request<void>(`/finance/bank-accounts/${id}`,{method:'DELETE'})

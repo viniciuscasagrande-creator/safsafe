@@ -49,6 +49,8 @@ model Producer {
   segments              Segment[]
   audiences             Audience[]
   posClosings   PosClosing[]
+  expenses      Expense[]
+  bankAccounts  BankAccount[]
 }
 
 model User {
@@ -119,6 +121,7 @@ model Event {
 
   @@index([producerId])
   @@index([producerId, status])
+  expenses      Expense[]
 }
 
 model Lot {
@@ -294,6 +297,8 @@ model Payout {
   status         String                 @default("solicitado")
   bankAccount    String?
   notes          String?
+  bankAccountId  Int?
+  bankAccountRef BankAccount?           @relation(fields: [bankAccountId], references: [id])
   requestedAt    DateTime               @default(now())
   paidAt         DateTime?
   producerId     Int
@@ -905,6 +910,54 @@ model PosClosing {
   closedAt      DateTime         @default(now())
   producer      Producer         @relation(fields: [producerId], references: [id])
   transactions  PosTransaction[]
+
+  @@index([producerId])
+}
+
+// Conta a pagar / despesa da produtora. "Atrasada" é derivada: pendente com vencimento passado.
+model Expense {
+  id             Int       @id @default(autoincrement())
+  description    String
+  supplier       String
+  category       String
+  amountCents    Int
+  dueDate        DateTime
+  status         String    @default("pendente")
+  paymentMethod  String?
+  documentNumber String?
+  notes          String?
+  paidAt         DateTime?
+  producerId     Int
+  eventId        Int?
+  createdById    Int?
+  producer       Producer  @relation(fields: [producerId], references: [id])
+  event          Event?    @relation(fields: [eventId], references: [id])
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([producerId, status])
+  @@index([eventId])
+}
+
+// Conta bancária da produtora para receber repasses. Uma principal por produtora.
+model BankAccount {
+  id             Int      @id @default(autoincrement())
+  bankCode       String
+  bankName       String
+  accountType    String   @default("corrente")
+  agency         String
+  accountNumber  String
+  holderName     String
+  holderDocument String
+  pixKey         String?
+  pixType        String?
+  isPrimary      Boolean  @default(false)
+  status         String   @default("ativa")
+  producerId     Int
+  producer       Producer @relation(fields: [producerId], references: [id])
+  payouts        Payout[]
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 
   @@index([producerId])
 }

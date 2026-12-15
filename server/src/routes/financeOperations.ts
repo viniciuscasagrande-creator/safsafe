@@ -5,6 +5,7 @@ import { audit } from '../audit.js'
 import { globalAdmin } from '../auth.js'
 import { requireAuth, type AuthRequest } from '../middleware/auth.js'
 import { ownsProducer, requestedProducerId, writeProducerId } from '../tenant.js'
+import { maskAccount } from './financeRecords.js'
 
 export const financeOperationsRouter = Router(); financeOperationsRouter.use(requireAuth)
 
@@ -34,16 +35,23 @@ financeOperationsRouter.get('/payouts', async (req: AuthRequest, res) => {
 })
 
 financeOperationsRouter.post('/payouts', async (req: AuthRequest, res) => {
-  const p = z.object({ amountCents: z.number().int().positive('informe um valor'), bankAccount: z.string().trim().min(3, 'informe a conta de destino').optional(), notes: z.string().trim().max(500).optional(), producerId: z.number().int().positive().optional() }).parse(req.body)
+  const p = z.object({ amountCents: z.number().int().positive('informe um valor'), bankAccount: z.string().trim().min(3, 'informe a conta de destino').optional(), bankAccountId: z.number().int().positive().optional(), notes: z.string().trim().max(500).optional(), producerId: z.number().int().positive().optional() }).parse(req.body)
   const producerId = writeProducerId(req, p.producerId)
   if (!producerId) return res.status(400).json({ message: 'Escolha a produtora do repasse.' })
+  // Conta cadastrada: precisa ser da produtora e estar ativa; o texto da conta vem do cadastro.
+  let bankLabel = p.bankAccount
+  if (p.bankAccountId) {
+    const acc = await prisma.bankAccount.findUnique({ where: { id: p.bankAccountId } })
+    if (!acc || acc.producerId !== producerId || acc.status !== 'ativa') return res.status(400).json({ message: 'Conta bancária inválida para esta produtora.' })
+    bankLabel = maskAccount(acc)
+  }
   const code = `REP-${Date.now().toString(36).toUpperCase()}`
   // Checagem de saldo dentro da transação: dois pedidos simultâneos não passam do saldo.
   const payout = await prisma.$transaction(async tx => {
     const rows = await tx.financialTransaction.findMany({ where: { producerId, status: { in: ['liquidado', 'pendente'] } }, select: { type: true, amountCents: true, status: true } })
     const available = rows.reduce((a, r) => a + (r.type === 'entrada' ? (r.status === 'liquidado' ? r.amountCents : 0) : -r.amountCents), 0)
     if (p.amountCents > available) return null
-    const created = await tx.payout.create({ data: { code, amountCents: p.amountCents, bankAccount: p.bankAccount, notes: p.notes, producerId } })
+    const created = await tx.payout.create({ data: { code, amountCents: p.amountCents, bankAccount: bankLabel, bankAccountId: p.bankAccountId, notes: p.notes, producerId } })
     await tx.financialTransaction.create({ data: { code: `FIN-${code}`, type: 'saida', category: 'repasse', description: `Repasse ${code}`, amountCents: p.amountCents, status: 'pendente', producerId, payoutId: created.id } })
     return created
   })

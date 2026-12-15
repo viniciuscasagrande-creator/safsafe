@@ -613,7 +613,7 @@ export default function App() {
           <FinanceReceivablesPage events={visibleEvents} notify={notify} onNavigate={navigate} />
         )}
         {page === 'finance-payables' && (
-          <FinancePayablesPage events={visibleEvents} notify={notify} onNavigate={navigate} />
+          <FinancePayablesPage events={visibleEvents} notify={notify} producerId={scopedProducerId} producerName={scopedProducerName} />
         )}
 
         {/* FASE 17.5: CONCILIAÇÃO BANCÁRIA, CONTAS BANCÁRIAS E ANTECIPAÇÕES */}
@@ -621,7 +621,7 @@ export default function App() {
           <FinanceReconciliationPage events={visibleEvents} notify={notify} onNavigate={navigate} />
         )}
         {page === 'finance-bank-accounts' && (
-          <FinanceBankAccountsPage events={visibleEvents} notify={notify} onNavigate={navigate} />
+          <FinanceBankAccountsPage notify={notify} producerId={scopedProducerId} producerName={scopedProducerName} isPlatform={isGlobalAdmin(user)} onRequestPayout={() => setPayoutOpen(true)} />
         )}
         {page === 'finance-advance' && (
           <FinanceAdvancePage events={visibleEvents} notify={notify} onNavigate={navigate} />
@@ -629,7 +629,7 @@ export default function App() {
 
         {/* FASE 17.6: DESPESAS, BORDERÔ E CONSOLIDAÇÃO FINAL */}
         {page === 'finance-expenses' && (
-          <FinanceExpensesPage events={visibleEvents} notify={notify} onNavigate={navigate} />
+          <FinanceExpensesPage events={visibleEvents} notify={notify} producerId={scopedProducerId} producerName={scopedProducerName} />
         )}
         {page === 'finance-bordero' && (
           <FinanceBorderoPage events={visibleEvents} notify={notify} onNavigate={navigate} />

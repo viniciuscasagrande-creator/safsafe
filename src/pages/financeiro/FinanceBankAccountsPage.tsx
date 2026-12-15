@@ -1,365 +1,124 @@
-import { useState, type FormEvent } from 'react'
-import {
-  Building, Landmark, Plus, Copy, CheckCircle2, ShieldCheck,
-  Star, Download, X, ExternalLink, Banknote, AlertCircle
-} from 'lucide-react'
-import type { EventItem } from '../../data/events'
-import {
-  bankAccountsSeed, type BankAccount
-} from '../../data/finance'
+import { useEffect, useState, type FormEvent } from 'react'
+import { Banknote, Landmark, Pencil, Plus, Power, Star, Trash2 } from 'lucide-react'
+import Modal from '../../components/ui/Modal'
+import { createBankAccount, deleteBankAccount, getBankAccounts, setPrimaryBankAccount, updateBankAccount, type BankAccountRow } from '../../services/api'
+import { Empty, Kpi } from '../marketing/shared'
 
-type Props = {
-  events: EventItem[]
-  notify: (message: string) => void
-  onNavigate?: (page: any) => void
+type Props = { producerId: number | null; producerName: string; isPlatform: boolean; notify: (m: string) => void; onRequestPayout: () => void }
+
+const TYPE: Record<BankAccountRow['accountType'], string> = { corrente: 'Conta corrente', poupanca: 'Poupança', pagamento: 'Conta de pagamento' }
+const PIX: Record<string, string> = { cpf: 'CPF', cnpj: 'CNPJ', email: 'E-mail', telefone: 'Telefone', aleatoria: 'Chave aleatória' }
+// Bancos mais comuns: o código preenche o nome (e vice-versa); outros bancos são digitados.
+const BANKS: [string, string][] = [['001', 'Banco do Brasil'], ['033', 'Santander'], ['104', 'Caixa Econômica Federal'], ['237', 'Bradesco'], ['341', 'Itaú Unibanco'], ['260', 'Nubank'], ['077', 'Banco Inter'], ['336', 'C6 Bank'], ['748', 'Sicredi'], ['756', 'Sicoob'], ['290', 'PagBank'], ['323', 'Mercado Pago']]
+const digits = (s: string) => s.replace(/\D/g, '')
+export function formatDoc(doc: string) {
+  const d = digits(doc)
+  if (d.length === 11) return d.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4')
+  if (d.length === 14) return d.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, '$1.$2.$3/$4-$5')
+  return doc
 }
+const blank = { bankCode: '', bankName: '', accountType: 'corrente' as BankAccountRow['accountType'], agency: '', accountNumber: '', holderName: '', holderDocument: '', pixType: '', pixKey: '', isPrimary: false }
 
-export default function FinanceBankAccountsPage({ events, notify, onNavigate }: Props) {
-  const [bankAccounts, setBankAccounts] = useState<BankAccount[]>(bankAccountsSeed)
-  const [showAddModal, setShowAddModal] = useState(false)
+export default function FinanceBankAccountsPage({ producerId, producerName, isPlatform, notify, onRequestPayout }: Props) {
+  const pid = producerId ?? undefined
+  const [rows, setRows] = useState<BankAccountRow[]>([])
+  const [loading, setLoading] = useState(true)
+  const [modal, setModal] = useState<null | 'new' | BankAccountRow>(null)
+  const [form, setForm] = useState(blank)
+  const [busy, setBusy] = useState(false)
 
-  // Form State
-  const [formData, setFormData] = useState({
-    bankName: 'Banco Itaú S.A.',
-    bankCode: '341',
-    accountType: 'Corrente' as BankAccount['accountType'],
-    agency: '',
-    accountNumber: '',
-    pixKey: '',
-    pixType: 'CNPJ' as BankAccount['pixType'],
-    holderName: '',
-    holderDocument: '',
-  })
-
-  const setPrimary = (id: number) => {
-    setBankAccounts(prev =>
-      prev.map(b => ({
-        ...b,
-        isPrimary: b.id === id
-      }))
-    )
-    notify('Conta bancária principal atualizada com sucesso!')
+  const load = () => getBankAccounts(pid).then(setRows).catch(e => notify(e.message)).finally(() => setLoading(false))
+  useEffect(() => { setLoading(true); load() }, [producerId])
+  const run = async (fn: () => Promise<unknown>, ok: string) => {
+    setBusy(true)
+    try { await fn(); notify(ok); await load(); return true } catch (e: any) { notify(e.message); return false } finally { setBusy(false) }
   }
 
-  const handleAddSubmit = (e: FormEvent) => {
+  const openForm = (a: 'new' | BankAccountRow) => {
+    setForm(a === 'new' ? blank : { bankCode: a.bankCode, bankName: a.bankName, accountType: a.accountType, agency: a.agency, accountNumber: a.accountNumber, holderName: a.holderName, holderDocument: formatDoc(a.holderDocument), pixType: a.pixType ?? '', pixKey: a.pixKey ?? '', isPrimary: a.isPrimary })
+    setModal(a)
+  }
+  const setCode = (code: string) => {
+    const found = BANKS.find(([c]) => c === code)
+    setForm(f => ({ ...f, bankCode: code, bankName: found ? found[1] : f.bankName }))
+  }
+  const submit = async (e: FormEvent) => {
     e.preventDefault()
-    if (!formData.agency || !formData.accountNumber || !formData.holderName) {
-      notify('Preencha os campos obrigatórios.')
-      return
-    }
-
-    const newAcc: BankAccount = {
-      id: bankAccounts.length + 1,
-      bankName: formData.bankName,
-      bankCode: formData.bankCode,
-      accountType: formData.accountType,
-      agency: formData.agency,
-      accountNumber: formData.accountNumber,
-      pixKey: formData.pixKey || formData.holderDocument,
-      pixType: formData.pixType,
-      holderName: formData.holderName,
-      holderDocument: formData.holderDocument,
-      isPrimary: false,
-      status: 'Verificada'
-    }
-
-    setBankAccounts([...bankAccounts, newAcc])
-    setShowAddModal(false)
-    notify(`Conta bancária ${formData.bankName} cadastrada e verificada!`)
+    if (![11, 14].includes(digits(form.holderDocument).length)) return notify('Informe um CPF (11 dígitos) ou CNPJ (14 dígitos).')
+    const body = { bankCode: form.bankCode.padStart(3, '0'), bankName: form.bankName, accountType: form.accountType, agency: form.agency, accountNumber: form.accountNumber, holderName: form.holderName, holderDocument: form.holderDocument, pixType: form.pixKey ? form.pixType || null : null, pixKey: form.pixKey || null }
+    const done = modal === 'new'
+      ? await run(() => createBankAccount({ ...body, isPrimary: form.isPrimary, producerId: pid }), 'Conta bancária cadastrada.')
+      : modal && await run(() => updateBankAccount(modal.id, body), 'Conta bancária atualizada.')
+    if (done) setModal(null)
   }
+
+  const active = rows.filter(r => r.status === 'ativa')
+  const primary = rows.find(r => r.isPrimary)
+  const noScope = isPlatform && !producerId
 
   return (
-    <div className="finance-dashboard-wrapper">
-      {/* Header Section */}
-      <section className="finance-header-section card-surface">
-        <div className="finance-header-left">
-          <span className="eyebrow">DOMICÍLIO BANCÁRIO & PIX</span>
-          <div className="finance-title-row">
-            <h1>Contas Bancárias Cadastradas</h1>
-            <span className="pipeline-status-badge">
-              <CheckCircle2 size={13} /> Validação Cadastral CNPJ Ativa
-            </span>
-          </div>
-          <p className="page-subtitle">
-            Gerenciamento de contas bancárias, chaves PIX e contas correntes para recebimento dos repasses de bilheteria.
-          </p>
+    <section className="growth-page">
+      <div className="growth-intro growth-actions">
+        <div><p className="eyebrow">FINANCEIRO · {producerName.toUpperCase()}</p><h2>Contas bancárias</h2><p>Contas que recebem os repasses. A conta principal vem selecionada no pedido de repasse.</p></div>
+        <div className="page-actions">
+          <button data-perm="create" className="btn secondary" disabled={!active.length} onClick={onRequestPayout}><Banknote size={16} /> Solicitar repasse</button>
+          <button data-perm="create" className="btn primary" disabled={noScope} title={noScope ? 'Escolha uma produtora no topo' : ''} onClick={() => openForm('new')}><Plus size={16} /> Nova conta</button>
         </div>
+      </div>
 
-        <div className="finance-header-controls">
-          <button data-perm="create" className="primary-btn" onClick={() => setShowAddModal(true)}>
-            <Plus size={16} /> Cadastrar Nova Conta
-          </button>
-        </div>
-      </section>
+      <div className="growth-kpis">
+        <Kpi label="Contas ativas" value={String(active.length)} sub={`${rows.length - active.length} inativa(s)`} icon={Landmark} />
+        <Kpi label="Conta principal" value={primary ? primary.bankName : '—'} sub={primary ? `ag ${primary.agency} · cc ${primary.accountNumber}` : 'Cadastre uma conta'} icon={Star} />
+        <Kpi label="Chaves Pix" value={String(rows.filter(r => r.pixKey).length)} sub="Contas com Pix informado" icon={Banknote} />
+      </div>
 
-      {/* KPI Cards Strip */}
-      <section className="finance-kpis-grid">
-        <article className="finance-kpi-card card-surface kpi-blue">
-          <div className="kpi-icon-wrap">
-            <Building size={24} />
-          </div>
-          <div className="kpi-body">
-            <span className="kpi-label">Contas Ativas</span>
-            <strong className="kpi-value">{bankAccounts.length} contas</strong>
-            <div className="kpi-footer">
-              <span className="kpi-tag positive">100% Verificadas</span>
-            </div>
-          </div>
-        </article>
+      {noScope && <p className="modal-hint">Mostrando as contas de todas as produtoras. Para cadastrar, escolha uma produtora no seletor do topo.</p>}
 
-        <article className="finance-kpi-card card-surface kpi-green">
-          <div className="kpi-icon-wrap">
-            <Star size={24} />
-          </div>
-          <div className="kpi-body">
-            <span className="kpi-label">Conta Principal Padrão</span>
-            <strong className="kpi-value" style={{ fontSize: '18px' }}>Itaú (341) Ag. 0432</strong>
-            <div className="kpi-footer">
-              <span className="kpi-tag active">Destino Padrão PIX</span>
-            </div>
-          </div>
-        </article>
-
-        <article className="finance-kpi-card card-surface kpi-purple">
-          <div className="kpi-icon-wrap">
-            <ShieldCheck size={24} />
-          </div>
-          <div className="kpi-body">
-            <span className="kpi-label">Auditoria de Titularidade</span>
-            <strong className="kpi-value">Aprovada</strong>
-            <div className="kpi-footer">
-              <span className="kpi-tag positive">CNPJ Validado</span>
-            </div>
-          </div>
-        </article>
-
-        <article className="finance-kpi-card card-surface kpi-orange">
-          <div className="kpi-icon-wrap">
-            <Landmark size={24} />
-          </div>
-          <div className="kpi-body">
-            <span className="kpi-label">Formas Habilitadas</span>
-            <strong className="kpi-value">PIX + TED</strong>
-            <div className="kpi-footer">
-              <span className="kpi-tag neutral">Sem tarifas</span>
-            </div>
-          </div>
-        </article>
-      </section>
-
-      {/* Bank Accounts Grid */}
-      <section className="bank-accounts-grid">
-        {bankAccounts.map(b => (
-          <div key={b.id} className="bank-card card-surface" style={{ borderTop: b.isPrimary ? '3px solid #1C79EF' : '1px solid #E2E8F0' }}>
-            <div className="bank-card-head">
-              <div style={{ display: 'flex', alignItems: 'center' }}>
-                <span className="bank-code-badge">{b.bankCode}</span>
-                <div>
-                  <strong style={{ fontSize: '15px' }}>{b.bankName}</strong>
-                  <small style={{ display: 'block', color: '#64748B' }}>Conta {b.accountType}</small>
-                </div>
+      {!loading && !rows.length ? (
+        <article className="growth-panel"><Empty icon={Landmark} title="Nenhuma conta cadastrada" text="Cadastre a conta da produtora para receber os repasses. A primeira conta vira a principal.">{!noScope && <button data-perm="create" className="btn primary" onClick={() => openForm('new')}><Plus size={16} /> Nova conta</button>}</Empty></article>
+      ) : (
+        <div className="bank-grid">{rows.map(a => (
+          <article key={a.id} className={`bank-card ${a.status} ${a.isPrimary ? 'primary' : ''}`}>
+            <header>
+              <span className="bank-code">{a.bankCode}</span>
+              <div><strong>{a.bankName}</strong><small>{TYPE[a.accountType]}{isPlatform && a.producer ? ` · ${a.producer.name}` : ''}</small></div>
+              {a.isPrimary ? <span className="status-badge blue"><Star size={11} /> principal</span> : <span className={`status-badge ${a.status === 'ativa' ? 'green' : 'gray'}`}>{a.status}</span>}
+            </header>
+            <dl>
+              <div><dt>Agência</dt><dd>{a.agency}</dd></div><div><dt>Conta</dt><dd>{a.accountNumber}</dd></div>
+              <div className="wide"><dt>Titular</dt><dd>{a.holderName}<small>{formatDoc(a.holderDocument)}</small></dd></div>
+              <div className="wide"><dt>Pix</dt><dd>{a.pixKey ? <>{a.pixKey}<small>{PIX[a.pixType ?? ''] ?? ''}</small></> : '—'}</dd></div>
+            </dl>
+            <footer>
+              <small>{a._count?.payouts ? `${a._count.payouts} repasse(s)` : 'Sem repasses'}</small>
+              <div className="row-actions">
+                {!a.isPrimary && a.status === 'ativa' && <button data-perm="edit" className="icon-action" disabled={busy} onClick={() => run(() => setPrimaryBankAccount(a.id), `${a.bankName} agora é a conta principal.`)}><Star size={14} /> Principal</button>}
+                <button data-perm="edit" className="icon-action" title="Editar" onClick={() => openForm(a)}><Pencil size={14} /></button>
+                {!a.isPrimary && <button data-perm="edit" className="icon-action" title={a.status === 'ativa' ? 'Desativar' : 'Reativar'} disabled={busy} onClick={() => run(() => updateBankAccount(a.id, { status: a.status === 'ativa' ? 'inativa' : 'ativa' }), a.status === 'ativa' ? 'Conta desativada.' : 'Conta reativada.')}><Power size={14} /></button>}
+                {!a.isPrimary && !a._count?.payouts && <button data-perm="delete" className="icon-action danger" title="Excluir" disabled={busy} onClick={() => { if (confirm(`Excluir a conta ${a.bankName} ${a.accountNumber}?`)) run(() => deleteBankAccount(a.id), 'Conta excluída.') }}><Trash2 size={14} /></button>}
               </div>
-              {b.isPrimary ? (
-                <span className="primary-pill">Conta Principal</span>
-              ) : (
-                <button
-                  className="text-action"
-                  onClick={() => setPrimary(b.id)}
-                  style={{ fontSize: '11px' }}
-                >
-                  Tornar Principal
-                </button>
-              )}
-            </div>
-
-            <div className="bank-details-rows" style={{ padding: '8px 0' }}>
-              <div className="bank-detail">
-                <span>Agência:</span> <b>{b.agency}</b>
-              </div>
-              <div className="bank-detail">
-                <span>Conta Número:</span> <b>{b.accountNumber}</b>
-              </div>
-              <div className="bank-detail">
-                <span>Chave PIX ({b.pixType}):</span> <code>{b.pixKey}</code>
-              </div>
-              <div className="bank-detail">
-                <span>Titular:</span> <small style={{ fontWeight: 700, color: '#0F172A' }}>{b.holderName}</small>
-              </div>
-              <div className="bank-detail">
-                <span>Documento (CNPJ/CPF):</span> <small>{b.holderDocument}</small>
-              </div>
-            </div>
-
-            <div className="bank-card-footer">
-              <span className="status-verified">
-                <CheckCircle2 size={14} /> {b.status}
-              </span>
-
-              <div style={{ display: 'flex', gap: '8px' }}>
-                <button
-                  className="icon-action"
-                  onClick={() => {
-                    navigator.clipboard.writeText(b.pixKey)
-                    notify('Chave PIX copiada!')
-                  }}
-                  title="Copiar Chave PIX"
-                >
-                  <Copy size={14} /> Copiar PIX
-                </button>
-
-                <button data-perm="create"
-                  className="primary-btn compact-btn"
-                  onClick={() => onNavigate?.('finance-payouts')}
-                  title="Solicitar Repasse nesta Conta"
-                >
-                  <Banknote size={13} /> Repasse
-                </button>
-              </div>
-            </div>
-          </div>
-        ))}
-      </section>
-
-      {/* Modal: Cadastrar Conta Bancária */}
-      {showAddModal && (
-        <div className="utm-modal-backdrop" onClick={() => setShowAddModal(false)}>
-          <div className="utm-modal-card wide" onClick={e => e.stopPropagation()}>
-            <div className="utm-modal-head">
-              <div>
-                <span className="eyebrow">NOVA CONTA</span>
-                <h3>Cadastrar Conta Bancária</h3>
-                <p>Insira os dados bancários da produtora para liquidação de repasses.</p>
-              </div>
-              <button className="icon-action" onClick={() => setShowAddModal(false)}>✕</button>
-            </div>
-
-            <form onSubmit={handleAddSubmit}>
-              <div className="modal-form-grid">
-                <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '12px' }}>
-                  <label>
-                    Instituição Bancária *
-                    <select
-                      value={formData.bankName}
-                      onChange={e => {
-                        const val = e.target.value
-                        let code = '341'
-                        if (val.includes('Bradesco')) code = '237'
-                        if (val.includes('Nubank')) code = '260'
-                        if (val.includes('Brasil')) code = '001'
-                        if (val.includes('Santander')) code = '033'
-                        if (val.includes('Inter')) code = '077'
-                        setFormData({ ...formData, bankName: val, bankCode: code })
-                      }}
-                    >
-                      <option value="Banco Itaú S.A.">Banco Itaú S.A. (341)</option>
-                      <option value="Banco Bradesco S.A.">Banco Bradesco S.A. (237)</option>
-                      <option value="Nu Pagamentos (Nubank)">Nu Pagamentos (260)</option>
-                      <option value="Banco do Brasil S.A.">Banco do Brasil S.A. (001)</option>
-                      <option value="Banco Santander Brasil">Banco Santander Brasil (033)</option>
-                      <option value="Banco Inter S.A.">Banco Inter S.A. (077)</option>
-                    </select>
-                  </label>
-
-                  <label>
-                    Tipo de Conta *
-                    <select
-                      value={formData.accountType}
-                      onChange={e => setFormData({ ...formData, accountType: e.target.value as any })}
-                    >
-                      <option value="Corrente">Conta Corrente</option>
-                      <option value="Pagamento">Conta Pagamento</option>
-                      <option value="Poupança">Conta Poupança</option>
-                    </select>
-                  </label>
-                </div>
-
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                  <label>
-                    Agência (sem dígito) *
-                    <input
-                      type="text"
-                      value={formData.agency}
-                      onChange={e => setFormData({ ...formData, agency: e.target.value })}
-                      placeholder="Ex: 0432"
-                      required
-                    />
-                  </label>
-
-                  <label>
-                    Número da Conta com Dígito *
-                    <input
-                      type="text"
-                      value={formData.accountNumber}
-                      onChange={e => setFormData({ ...formData, accountNumber: e.target.value })}
-                      placeholder="Ex: 29814-5"
-                      required
-                    />
-                  </label>
-                </div>
-
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: '12px' }}>
-                  <label>
-                    Tipo de Chave PIX *
-                    <select
-                      value={formData.pixType}
-                      onChange={e => setFormData({ ...formData, pixType: e.target.value as any })}
-                    >
-                      <option value="CNPJ">CNPJ</option>
-                      <option value="E-mail">E-mail</option>
-                      <option value="Telefone">Telefone</option>
-                      <option value="Aleatória">Chave Aleatória (EVP)</option>
-                    </select>
-                  </label>
-
-                  <label>
-                    Chave PIX *
-                    <input
-                      type="text"
-                      value={formData.pixKey}
-                      onChange={e => setFormData({ ...formData, pixKey: e.target.value })}
-                      placeholder="Ex: 44.821.902/0001-38"
-                      required
-                    />
-                  </label>
-                </div>
-
-                <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '12px' }}>
-                  <label>
-                    Razão Social / Nome do Titular *
-                    <input
-                      type="text"
-                      value={formData.holderName}
-                      onChange={e => setFormData({ ...formData, holderName: e.target.value })}
-                      placeholder="Ex: Disk Produções e Eventos Ltda"
-                      required
-                    />
-                  </label>
-
-                  <label>
-                    CNPJ ou CPF do Titular *
-                    <input
-                      type="text"
-                      value={formData.holderDocument}
-                      onChange={e => setFormData({ ...formData, holderDocument: e.target.value })}
-                      placeholder="Ex: 44.821.902/0001-38"
-                      required
-                    />
-                  </label>
-                </div>
-              </div>
-
-              <div className="utm-modal-actions">
-                <button type="button" className="btn secondary" onClick={() => setShowAddModal(false)}>
-                  Cancelar
-                </button>
-                <button data-perm="create" type="submit" className="btn primary">
-                  <Building size={15} /> Cadastrar Conta Bancária
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+            </footer>
+          </article>
+        ))}</div>
       )}
-    </div>
+
+      <Modal open={!!modal} onClose={() => setModal(null)} size="lg" icon={Landmark} title={modal === 'new' ? 'Nova conta bancária' : 'Editar conta bancária'} description={producerName}
+        footer={<><button className="btn secondary" onClick={() => setModal(null)}>Cancelar</button><button className="btn primary" type="submit" form="bank-form" disabled={busy}>{busy ? 'Salvando...' : 'Salvar'}</button></>}>
+        <form id="bank-form" className="modal-form-grid two" onSubmit={submit}>
+          <label>Código do banco<input required list="bank-codes" inputMode="numeric" pattern="\d{3}" maxLength={3} placeholder="341" value={form.bankCode} onChange={e => setCode(digits(e.target.value))} />
+            <datalist id="bank-codes">{BANKS.map(([c, n]) => <option key={c} value={c}>{n}</option>)}</datalist></label>
+          <label>Banco<input required minLength={2} value={form.bankName} onChange={e => setForm({ ...form, bankName: e.target.value })} /></label>
+          <label>Tipo<select value={form.accountType} onChange={e => setForm({ ...form, accountType: e.target.value as BankAccountRow['accountType'] })}>{Object.entries(TYPE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+          <label>Agência<input required pattern="\d{1,5}(-?[\dXx])?" placeholder="0001" value={form.agency} onChange={e => setForm({ ...form, agency: e.target.value.trim() })} /></label>
+          <label>Conta com dígito<input required pattern="\d{1,13}-?[\dXx]" placeholder="12345-6" value={form.accountNumber} onChange={e => setForm({ ...form, accountNumber: e.target.value.trim() })} /></label>
+          <label>CPF ou CNPJ do titular<input required value={form.holderDocument} onChange={e => setForm({ ...form, holderDocument: e.target.value })} onBlur={() => setForm(f => ({ ...f, holderDocument: formatDoc(f.holderDocument) }))} /></label>
+          <label className="wide">Titular<input required minLength={3} value={form.holderName} onChange={e => setForm({ ...form, holderName: e.target.value })} /></label>
+          <label>Tipo da chave Pix<select value={form.pixType} onChange={e => setForm({ ...form, pixType: e.target.value })}><option value="">Sem Pix</option>{Object.entries(PIX).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+          <label>Chave Pix<input disabled={!form.pixType} value={form.pixKey} onChange={e => setForm({ ...form, pixKey: e.target.value })} /></label>
+          {modal === 'new' && rows.some(r => r.status === 'ativa') && <label className="toolbar-check wide"><input type="checkbox" checked={form.isPrimary} onChange={e => setForm({ ...form, isPrimary: e.target.checked })} /> Tornar esta a conta principal</label>}
+          <p className="modal-hint wide">O titular deve ser a própria produtora (mesmo CNPJ/CPF do cadastro). Contas de terceiros podem ser recusadas no pagamento do repasse.</p>
+        </form>
+      </Modal>
+    </section>
   )
 }
