@@ -55,7 +55,7 @@ export default function MarketingPage({ events, producerName, producerId, mode, 
   if (mode === 'campaigns' || mode === 'create') return <Campaigns producerId={pid} events={events} createOnly={mode === 'create'} notify={notify} onNavigate={onNavigate} />
   if (mode === 'links') return <Links events={events} notify={notify} />
   if (mode === 'tracking') return <section className="growth-page"><TrackingIntegrationsManager producerId={producerId} events={events} notify={notify} /></section>
-  if (mode === 'automations' || mode === 'whatsapp' || mode === 'email') return <AutomationCenterPage producerId={producerId} events={events} mode={mode} notify={notify} />
+  if (mode === 'automations' || mode === 'whatsapp' || mode === 'email') return <AutomationCenterPage producerId={producerId} producerName={producerName} events={events} mode={mode} notify={notify} />
 
   if (mode === 'coupons') return <CouponsPage producerId={producerId} producerName={producerName} events={events} notify={notify} />
   return <AffiliatesPage producerId={producerId} producerName={producerName} events={events} notify={notify} />

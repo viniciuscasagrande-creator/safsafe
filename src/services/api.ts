@@ -173,8 +173,15 @@ export async function login(email:string,password:string){return request<{token:
 export const getMe=()=>request<AppUser>('/auth/me')
 export const getProducers=()=>request<Producer[]>('/producers')
 export const getUsers=()=>request<AppUser[]>('/users')
+export const createUser=(body:{name:string;email:string;password:string;role:string;producerId:number|null})=>request<AppUser>('/users',{method:'POST',body:JSON.stringify(body)})
+export const updateUser=(id:number,body:{name?:string;role?:string;producerId?:number|null;password?:string})=>request<AppUser>(`/users/${id}`,{method:'PATCH',body:JSON.stringify(body)})
+export const setUserStatus=(id:number,status:'ativo'|'inativo')=>request<AppUser>(`/users/${id}/status`,{method:'PATCH',body:JSON.stringify({status})})
+export const createProducer=(body:{name:string;document:string})=>request<Producer>('/producers',{method:'POST',body:JSON.stringify(body)})
+export const updateProducer=(id:number,body:{name?:string;document?:string})=>request<Producer>(`/producers/${id}`,{method:'PATCH',body:JSON.stringify(body)})
+export const setProducerStatus=(id:number,status:'ativo'|'inativo')=>request<Producer>(`/producers/${id}/status`,{method:'PATCH',body:JSON.stringify({status})})
 export const getEvents=(producerId?:number)=>request<any[]>(`/events${producerId?`?producerId=${producerId}`:''}`)
-export const getAudit=()=>request<any[]>('/audit')
+export type AuditEntry={id:number;userId:number|null;producerId:number|null;action:string;resource:string;resourceId:string|null;status:string;ip:string|null;details:string|null;createdAt:string;user?:{name:string;email:string}|null;producer?:{name:string}|null}
+export const getAudit=(limit=300)=>request<AuditEntry[]>(`/audit?limit=${limit}`)
 
 
 export type OperationalSummary={events:number;lots:number;orders:number;tickets:number;participants:number;checkins:number;terminals:number;payouts:number;balanceCents:number}
@@ -223,6 +230,7 @@ export const updateAutomationFlow=(id:number,body:any)=>request<AutomationFlow>(
 export const testAutomationFlow=(id:number)=>request<any>(`/automation/flows/${id}/test`,{method:'POST'})
 export const getMessageTemplates=(producerId?:number,eventId?:number,channel?:string)=>request<MessageTemplate[]>(`/automation/templates${qs({producerId,eventId})}${channel?`${qs({producerId,eventId})?'&':'?'}channel=${encodeURIComponent(channel)}`:''}`)
 export const createMessageTemplate=(body:any)=>request<MessageTemplate>('/automation/templates',{method:'POST',body:JSON.stringify(body)})
+export const updateMessageTemplate=(id:number,body:any)=>request<MessageTemplate>(`/automation/templates/${id}`,{method:'PATCH',body:JSON.stringify(body)})
 export const getAutomationExecutions=(producerId?:number)=>request<AutomationExecution[]>(`/automation/executions${qs({producerId})}`)
 export const getRecoveries=(producerId?:number,eventId?:number,kind?:string)=>request<RecoveryOpportunity[]>(`/automation/recoveries${qs({producerId,eventId})}${kind?`${qs({producerId,eventId})?'&':'?'}kind=${encodeURIComponent(kind)}`:''}`)
 export const createRecovery=(body:any)=>request<RecoveryOpportunity>('/automation/recoveries',{method:'POST',body:JSON.stringify(body)})

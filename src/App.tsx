@@ -519,7 +519,7 @@ export default function App() {
         {/* ADMIN */}
         {page === 'admin-hub' && <AdminHubPage onNavigate={navigate} />}
         {page === 'admin-users' && <UsersPage users={users} setUsers={setUsers} currentUser={user} producers={producers} notify={notify} />}
-        {page === 'admin-producers' && <ProducersPage producers={producers} setProducers={setProducers} notify={notify} />}
+        {page === 'admin-producers' && <ProducersPage producers={producers} setProducers={setProducers} notify={notify} users={users} events={events} />}
         {page === 'admin-permissions' && <PermissionsPage notify={notify} />}
         {page === 'admin-audit' && <AuditPage notify={notify} />}
         {page === 'admin-security' && <SecurityPage notify={notify} />}

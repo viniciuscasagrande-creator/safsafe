@@ -1,3 +1,4 @@
+import { errorHandler } from './asyncErrors.js'
 import express from 'express'
 import cors from 'cors'
 import helmet from 'helmet'
@@ -56,6 +57,7 @@ app.use('/api/support',supportRouter)
 app.use('/api/communication',communicationRouter)
 app.use('/api/audit',auditRouter)
 app.use((_req,res)=>res.status(404).json({message:'Rota não encontrada.'}))
+app.use(errorHandler)
 
 const port=Number(process.env.PORT||process.env.API_PORT||3333)
 app.listen(port,()=>console.log(`DiskIngressos API Fase 16.7: http://localhost:${port}/api`))
