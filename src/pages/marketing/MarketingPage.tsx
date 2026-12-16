@@ -276,27 +276,30 @@ function Reports({ producerId, producerName, events, notify }: { producerId?: nu
 function Campaigns({ producerId, events, createOnly, notify, onNavigate }: { producerId?: number; events: EventItem[]; createOnly: boolean; notify: (m: string) => void; onNavigate: (p: PageKey) => void }) {
   const [rows, setRows] = useState<MarketingCampaign[]>([])
   const [loading, setLoading] = useState(true)
-  const [eventId, setEventId] = useState<number | undefined>()
+  const [filterEventId, setFilterEventId] = useState<number | undefined>()
+  const [formEventId, setFormEventId] = useState<number | undefined>()
   const [form, setForm] = useState({ name: '', channel: 'instagram', objective: 'conversao', budget: '' })
   const [open, setOpen] = useState(createOnly)
   useEffect(() => { if (createOnly) setOpen(true) }, [createOnly])
+  useEffect(() => { setFilterEventId(undefined) }, [producerId])
   // Fechar o modal de "Criar Campanha" leva à lista de campanhas.
   const closeModal = () => { setOpen(false); if (createOnly) onNavigate('marketing-campaigns') }
 
   const load = () => {
     setLoading(true)
-    getMarketingCampaigns(producerId, eventId).then(setRows).catch(e => notify(e.message)).finally(() => setLoading(false))
+    getMarketingCampaigns(producerId, filterEventId).then(setRows).catch(e => notify(e.message)).finally(() => setLoading(false))
   }
-  useEffect(load, [producerId, eventId])
+  useEffect(load, [producerId, filterEventId])
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
     try {
       await createMarketingCampaign({
         name: form.name, channel: form.channel, objective: form.objective, status: 'rascunho',
-        budgetCents: Math.round(Number(form.budget || 0) * 100), producerId, eventId,
+        budgetCents: Math.round(Number(form.budget || 0) * 100), producerId, eventId: formEventId,
       })
       setForm({ ...form, name: '', budget: '' })
+      setFormEventId(undefined)
       notify('Campanha criada com sucesso.')
       setOpen(false)
       if (createOnly) onNavigate('marketing-campaigns')
@@ -318,7 +321,13 @@ function Campaigns({ producerId, events, createOnly, notify, onNavigate }: { pro
       <article className="growth-panel">
         <div className="list-toolbar">
           <div className="panel-head"><div><h3>Campanhas cadastradas</h3><p>{loading ? 'Carregando...' : `${rows.length} campanha(s)`}</p></div></div>
-          <div className="page-actions"><button data-perm="create" className="btn primary" onClick={() => setOpen(true)}><Plus size={16} /> Nova campanha</button></div>
+          <div className="page-actions">
+            <select className="toolbar-select" value={filterEventId ?? ''} onChange={e => setFilterEventId(e.target.value ? Number(e.target.value) : undefined)}>
+              <option value="">Todos os eventos</option>
+              {events.map(ev => <option key={ev.id} value={ev.id}>{ev.title}</option>)}
+            </select>
+            <button data-perm="create" className="btn primary" onClick={() => setOpen(true)}><Plus size={16} /> Nova campanha</button>
+          </div>
         </div>
         <div className="table-scroll">
           <table className="growth-table">
@@ -342,7 +351,7 @@ function Campaigns({ producerId, events, createOnly, notify, onNavigate }: { pro
         footer={<><button className="btn secondary" onClick={closeModal}>Cancelar</button><button data-perm="create" className="btn primary" form="campaign-form"><Plus size={16} /> Criar campanha</button></>}>
         <form id="campaign-form" className="modal-form-grid" onSubmit={submit}>
           <label>Evento
-            <select value={eventId ?? ''} onChange={e => setEventId(e.target.value ? Number(e.target.value) : undefined)}>
+            <select value={formEventId ?? ''} onChange={e => setFormEventId(e.target.value ? Number(e.target.value) : undefined)}>
               <option value="">Sem evento específico</option>
               {events.map(ev => <option key={ev.id} value={ev.id}>{ev.title}</option>)}
             </select>
@@ -372,6 +381,9 @@ function Campaigns({ producerId, events, createOnly, notify, onNavigate }: { pro
 
 function Links({ events, notify }: { events: EventItem[]; notify: (m: string) => void }) {
   const [eventId, setEventId] = useState<number | undefined>(events[0]?.id)
+  useEffect(() => {
+    setEventId(cur => (cur && events.some(e => e.id === cur) ? cur : events[0]?.id))
+  }, [events])
   const selectedEvent = events.find(e => e.id === eventId)
   return (
     <section className="growth-page utm-marketing-entry">

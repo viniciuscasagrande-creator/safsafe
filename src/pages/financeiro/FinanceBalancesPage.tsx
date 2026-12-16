@@ -1,262 +1,128 @@
-import { useState, useMemo } from 'react'
-import {
-  WalletCards, Landmark, Banknote, ShieldCheck, Download, Plus, Search,
-  CalendarRange, ArrowUpRight, ArrowDownLeft, Eye, RefreshCw, CheckCircle2,
-  Lock, Percent, CircleDollarSign, ChevronRight, HelpCircle
-} from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { Banknote, CheckCircle2, Clock3, Download, Landmark, Search, WalletCards } from 'lucide-react'
 import type { EventItem } from '../../data/events'
-import {
-  eventBalances, financeSummary, bankAccountsSeed, payouts,
-  type EventBalance, type Payout
-} from '../../data/finance'
+import { getBalance, getFinanceTransactions, type FinanceBalance, type FinanceTransactionRow } from '../../services/api'
+import { downloadCsv, Empty, Kpi, money } from '../marketing/shared'
 
 type Props = {
-  /** Abre o pedido de repasse real (janela única do App). */
   onRequestPayout: () => void
   events: EventItem[]
+  producerId?: number | null
+  producerName?: string
   notify: (message: string) => void
   onNavigate?: (page: any) => void
 }
 
-const brl = (v: number) =>
-  new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v)
-
-export default function FinanceBalancesPage({ events, notify, onNavigate, onRequestPayout }: Props) {
+export default function FinanceBalancesPage({ events, producerId = null, producerName = 'Todas as produtoras', notify, onNavigate, onRequestPayout }: Props) {
+  const pid = producerId ?? undefined
+  const [balance, setBalance] = useState<FinanceBalance | null>(null)
+  const [txs, setTxs] = useState<FinanceTransactionRow[]>([])
+  const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
-  const [selectedEventId, setSelectedEventId] = useState<string>('all')
-  const [showPayoutModal, setShowPayoutModal] = useState(false)
-  const [selectedEventForPayout, setSelectedEventForPayout] = useState<EventBalance | null>(null)
 
-  const filteredBalances = useMemo(() => {
-    return eventBalances.filter(b => {
-      const matchesSearch = `${b.eventName} ${b.producer}`.toLowerCase().includes(search.toLowerCase())
-      const matchesSelect = selectedEventId === 'all' || String(b.eventId) === selectedEventId
-      return matchesSearch && matchesSelect
-    })
-  }, [search, selectedEventId])
+  useEffect(() => {
+    let active = true
+    setLoading(true)
+    Promise.all([getBalance(pid), getFinanceTransactions(pid)])
+      .then(([b, list]) => { if (active) { setBalance(b); setTxs(list) } })
+      .catch(e => { if (active) notify(e instanceof Error ? e.message : 'Erro ao carregar saldos.') })
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [producerId])
 
-  const totalAvailable = financeSummary.availableBalance
-  const totalReceivable = financeSummary.receivable
-  const totalBlocked = financeSummary.blockedBalance
-  const totalGross = financeSummary.grossRevenue
+  const perEvent = useMemo(() => {
+    const map = new Map<number, { eventId: number; title: string; producer: string; sales: number; entriesCents: number; pendingCents: number; expensesCents: number }>()
+    for (const ev of events) {
+      map.set(ev.id, { eventId: ev.id, title: ev.title, producer: ev.producer || producerName, sales: ev.sales, entriesCents: 0, pendingCents: 0, expensesCents: 0 })
+    }
+    for (const t of txs) {
+      if (!t.eventId || t.status === 'cancelado') continue
+      const row = map.get(t.eventId) ?? { eventId: t.eventId, title: t.event?.title ?? `Evento #${t.eventId}`, producer: producerName, sales: 0, entriesCents: 0, pendingCents: 0, expensesCents: 0 }
+      if (t.type === 'entrada' && t.status === 'liquidado') row.entriesCents += t.amountCents
+      if (t.type === 'entrada' && t.status === 'pendente') row.pendingCents += t.amountCents
+      if (t.type === 'despesa' && t.status === 'liquidado') row.expensesCents += t.amountCents
+      map.set(t.eventId, row)
+    }
+    const q = search.trim().toLowerCase()
+    return [...map.values()].filter(r => !q || `${r.title} ${r.producer}`.toLowerCase().includes(q))
+  }, [events, txs, search, producerName])
 
-  const handleOpenPayout = (_b?: EventBalance) => onRequestPayout()
-
-  const exportBalancesCSV = () => {
-    const headers = ['ID', 'Evento', 'Produtora', 'Vendas Brutas (R$)', 'Taxas (R$)', 'Saldo Disponivel (R$)', 'A Receber (R$)', 'Bloqueado (R$)', 'Repassado (R$)']
-    const rows = [headers.join(';')]
-    filteredBalances.forEach(b => {
-      rows.push([
-        b.eventId,
-        `"${b.eventName}"`,
-        `"${b.producer}"`,
-        b.grossSales.toFixed(2).replace('.', ','),
-        b.fees.toFixed(2).replace('.', ','),
-        b.available.toFixed(2).replace('.', ','),
-        b.receivable.toFixed(2).replace('.', ','),
-        b.blocked.toFixed(2).replace('.', ','),
-        b.paidOut.toFixed(2).replace('.', ',')
-      ].join(';'))
-    })
-    const blob = new Blob(['\uFEFF' + rows.join('\n')], { type: 'text/csv;charset=utf-8;' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `saldos_consolidados_${new Date().toISOString().slice(0, 10)}.csv`
-    document.body.appendChild(a)
-    a.click()
-    document.body.removeChild(a)
-    URL.revokeObjectURL(url)
-    notify('Relatório de Saldos exportado em CSV com sucesso!')
+  const exportCsv = () => {
+    downloadCsv(
+      'saldos-por-evento.csv',
+      ['Evento', 'Produtora', 'Ingressos vendidos', 'Entradas liquidadas (R$)', 'A receber (R$)', 'Despesas pagas (R$)', 'Saldo operacional (R$)'],
+      perEvent.map(r => [
+        r.title,
+        r.producer,
+        r.sales,
+        (r.entriesCents / 100).toFixed(2).replace('.', ','),
+        (r.pendingCents / 100).toFixed(2).replace('.', ','),
+        (r.expensesCents / 100).toFixed(2).replace('.', ','),
+        ((r.entriesCents - r.expensesCents) / 100).toFixed(2).replace('.', ','),
+      ]),
+    )
+    notify('Relatório de saldos por evento exportado em CSV.')
   }
 
   return (
-    <div className="finance-dashboard-wrapper">
-      {/* Header Section */}
-      <section className="finance-header-section card-surface">
-        <div className="finance-header-left">
-          <span className="eyebrow">PATRIMÔNIO & CARTEIRA</span>
-          <div className="finance-title-row">
-            <h1>Saldos Consolidados</h1>
-            <span className="pipeline-status-badge">
-              <CheckCircle2 size={13} /> Custódia Segura DiskIngressos
-            </span>
-          </div>
-          <p className="page-subtitle">
-            Acompanhe o saldo total acumulado, valores liberados para saque imediato, lançamentos a receber e reservas de garantia por evento.
-          </p>
+    <section className="growth-page">
+      <div className="growth-intro growth-actions">
+        <div>
+          <p className="eyebrow">FINANCEIRO · {producerName.toUpperCase()}</p>
+          <h2>Saldos & Carteira</h2>
+          <p>Saldo disponível real para repasse, valores pendentes e desempenho financeiro por evento.</p>
         </div>
-
-        <div className="finance-header-controls">
-          <div className="finance-select-group">
-            <span>Evento</span>
-            <select value={selectedEventId} onChange={e => setSelectedEventId(e.target.value)}>
-              <option value="all">Todos os eventos</option>
-              {eventBalances.map(ev => (
-                <option key={ev.eventId} value={ev.eventId}>{ev.eventName}</option>
-              ))}
-            </select>
-          </div>
-
-          <div className="finance-action-buttons">
-            <button className="tool-btn" onClick={exportBalancesCSV} title="Exportar CSV">
-              <Download size={15} /> Exportar
-            </button>
-            <button data-perm="create" className="primary-btn" onClick={() => handleOpenPayout()}>
-              <Banknote size={16} /> Solicitar Repasse
-            </button>
-          </div>
+        <div className="page-actions">
+          <button type="button" className="btn secondary" disabled={!perEvent.length} onClick={exportCsv}><Download size={16} /> CSV</button>
+          <button type="button" data-perm="create" className="btn primary" onClick={onRequestPayout}><Banknote size={16} /> Solicitar repasse</button>
         </div>
-      </section>
+      </div>
 
-      {/* KPI Cards Grid */}
-      <section className="finance-kpis-grid">
-        <article className="finance-kpi-card card-surface kpi-blue">
-          <div className="kpi-icon-wrap">
-            <WalletCards size={24} />
-          </div>
-          <div className="kpi-body">
-            <span className="kpi-label">Saldo Disponível</span>
-            <strong className="kpi-value">{brl(totalAvailable)}</strong>
-            <div className="kpi-footer">
-              <span className="kpi-tag positive">Liberado p/ Saque</span>
-              <small>PIX em D+0 / TED em D+1</small>
-            </div>
-          </div>
-          <button className="kpi-quick-btn" onClick={() => handleOpenPayout()}>
-            Sacar <ChevronRight size={14} />
-          </button>
-        </article>
+      <div className="growth-kpis">
+        <Kpi label="Saldo disponível" value={balance ? money(balance.balanceCents) : '...'} sub="Disponível para saque imediato" icon={WalletCards} />
+        <Kpi label="Entradas liquidadas" value={balance ? money(balance.entriesCents) : '...'} sub="Vendas web + PDV confirmadas" icon={CheckCircle2} />
+        <Kpi label="Repasses pendentes" value={balance ? money(balance.pendingCents) : '...'} sub="Solicitados / aprovados aguardando TED/Pix" icon={Clock3} />
+        <Kpi label="Repasses pagos" value={balance ? money(balance.exitsCents) : '...'} sub="Total transferido para contas bancárias" icon={Landmark} />
+      </div>
 
-        <article className="finance-kpi-card card-surface kpi-green">
-          <div className="kpi-icon-wrap">
-            <ArrowDownLeft size={24} />
+      <article className="growth-panel">
+        <div className="list-toolbar">
+          <div className="panel-head">
+            <div><h3>Saldos por evento</h3><p>{loading ? 'Carregando...' : `${perEvent.length} evento(s)`}</p></div>
           </div>
-          <div className="kpi-body">
-            <span className="kpi-label">Valores a Receber</span>
-            <strong className="kpi-value">{brl(totalReceivable)}</strong>
-            <div className="kpi-footer">
-              <span className="kpi-tag active">Vendas Parceladas</span>
-              <small>Liquidação gradativa</small>
-            </div>
-          </div>
-        </article>
-
-        <article className="finance-kpi-card card-surface kpi-orange">
-          <div className="kpi-icon-wrap">
-            <Lock size={24} />
-          </div>
-          <div className="kpi-body">
-            <span className="kpi-label">Reserva de Garantia</span>
-            <strong className="kpi-value">{brl(totalBlocked)}</strong>
-            <div className="kpi-footer">
-              <span className="kpi-tag neutral">Garantia Legal</span>
-              <small>Retenção preventiva (5%)</small>
-            </div>
-          </div>
-        </article>
-
-        <article className="finance-kpi-card card-surface kpi-purple">
-          <div className="kpi-icon-wrap">
-            <CircleDollarSign size={24} />
-          </div>
-          <div className="kpi-body">
-            <span className="kpi-label">Faturamento Bruto</span>
-            <strong className="kpi-value">{brl(totalGross)}</strong>
-            <div className="kpi-footer">
-              <span className="kpi-tag warning">Total Processado</span>
-              <small>4.820 ingressos</small>
-            </div>
-          </div>
-        </article>
-      </section>
-
-      {/* Events Balance Breakdown Table */}
-      <section className="finance-table-section card-surface">
-        <div className="table-header-tabs">
-          <div className="card-heading">
-            <div>
-              <h3>Demonstrativo de Saldos por Evento</h3>
-              <p>Valores segregados por centro de custo e lote de realização</p>
-            </div>
-          </div>
-
-          <div className="table-tools-right">
-            <div className="small-search">
-              <Search size={14} />
-              <input
-                value={search}
-                onChange={e => setSearch(e.target.value)}
-                placeholder="Buscar por evento ou produtora..."
-              />
-            </div>
+          <div className="page-actions">
+            <label className="search-inline"><Search size={15} /><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Buscar evento ou produtora" /></label>
+            {onNavigate && <button type="button" className="btn secondary" onClick={() => onNavigate('finance-statement')}>Ver extrato completo</button>}
           </div>
         </div>
 
-        <div className="lots-table-wrap">
-          <table className="lots-table finance-table">
-            <thead>
-              <tr>
-                <th>Evento / Espetáculo</th>
-                <th>Produtora Responsável</th>
-                <th style={{ textAlign: 'right' }}>Vendas Brutas</th>
-                <th style={{ textAlign: 'right' }}>Taxa Plataforma</th>
-                <th style={{ textAlign: 'right' }}>Saldo Disponível</th>
-                <th style={{ textAlign: 'right' }}>A Receber</th>
-                <th style={{ textAlign: 'right' }}>Bloqueado</th>
-                <th style={{ textAlign: 'center' }}>Ações</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredBalances.map(b => (
-                <tr key={b.eventId}>
-                  <td>
-                    <div className="event-name-cell">
-                      <strong>{b.eventName}</strong>
-                      <small>ID: #{b.eventId}</small>
-                    </div>
-                  </td>
-                  <td>
-                    <span className="bank-account-tag">{b.producer}</span>
-                  </td>
-                  <td style={{ textAlign: 'right' }}>
-                    <strong>{brl(b.grossSales)}</strong>
-                  </td>
-                  <td style={{ textAlign: 'right', color: '#EF4444' }}>
-                    <small>- {brl(b.fees)}</small>
-                  </td>
-                  <td style={{ textAlign: 'right' }}>
-                    <strong style={{ color: '#10B981', fontSize: '14px' }}>{brl(b.available)}</strong>
-                  </td>
-                  <td style={{ textAlign: 'right', color: '#1C79EF' }}>
-                    <b>{brl(b.receivable)}</b>
-                  </td>
-                  <td style={{ textAlign: 'right', color: '#F59E0B' }}>
-                    <span>{brl(b.blocked)}</span>
-                  </td>
-                  <td style={{ textAlign: 'center' }}>
-                    <button data-perm="create"
-                      className="primary-btn compact-btn"
-                      onClick={() => handleOpenPayout(b)}
-                      title="Solicitar Repasse deste Evento"
-                    >
-                      <Banknote size={13} /> Sacar
-                    </button>
-                  </td>
-                </tr>
-              ))}
-              {!filteredBalances.length && (
-                <tr>
-                  <td colSpan={8} style={{ textAlign: 'center', padding: '32px' }}>
-                    Nenhum saldo localizado para os critérios informados.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-    </div>
+        {!loading && !perEvent.length ? (
+          <Empty icon={WalletCards} title="Nenhum evento com movimentação" text="Assim que vendas ou despesas forem registradas, os saldos aparecem aqui." />
+        ) : (
+          <div className="table-scroll">
+            <table className="growth-table">
+              <thead>
+                <tr><th>Evento</th><th>Vendidos</th><th>Entradas liquidadas</th><th>A receber</th><th>Despesas pagas</th><th>Saldo líquido</th><th>Ações</th></tr>
+              </thead>
+              <tbody>
+                {perEvent.map(r => (
+                  <tr key={r.eventId}>
+                    <td><strong>{r.title}</strong><small className="phase13-cell-sub">{r.producer}</small></td>
+                    <td>{r.sales.toLocaleString('pt-BR')}</td>
+                    <td><strong>{money(r.entriesCents)}</strong></td>
+                    <td>{money(r.pendingCents)}</td>
+                    <td>{money(r.expensesCents)}</td>
+                    <td><strong>{money(r.entriesCents - r.expensesCents)}</strong></td>
+                    <td>
+                      <button type="button" data-perm="create" className="icon-action" onClick={onRequestPayout}>Sacar</button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </article>
+    </section>
   )
 }

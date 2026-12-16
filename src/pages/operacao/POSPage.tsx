@@ -7,6 +7,7 @@ import {
   type PosClosing, type PosSale, type PosTerminal,
 } from '../../services/api'
 import { Empty, Intro, Kpi, money, num } from '../marketing/shared'
+import { parseBrlToCents } from '../../utils/format'
 
 type Tab = 'overview' | 'terminals' | 'sales' | 'closing'
 type Props = { events: EventItem[]; initialTab?: Tab; notify: (message: string) => void; producerId: number | null; producerName: string }
@@ -14,13 +15,44 @@ type Props = { events: EventItem[]; initialTab?: Tab; notify: (message: string) 
 const METHOD: Record<PosSale['paymentMethod'], { label: string; icon: typeof CreditCard }> = {
   credito: { label: 'Crédito', icon: CreditCard }, debito: { label: 'Débito', icon: CreditCard }, pix: { label: 'Pix', icon: Smartphone }, dinheiro: { label: 'Dinheiro', icon: Banknote },
 }
-const toCents = (v: string) => Math.round(Number(v.replace(/\./g, '').replace(',', '.')) * 100)
+const toCents = (v: string) => parseBrlToCents(v)
 const ago = (iso: string | null) => {
   if (!iso) return 'nunca'
   const min = Math.round((Date.now() - new Date(iso).getTime()) / 60000)
   return min < 1 ? 'agora' : min < 60 ? `há ${min} min` : min < 1440 ? `há ${Math.round(min / 60)} h` : new Date(iso).toLocaleDateString('pt-BR')
 }
 const time = (iso: string) => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+
+function safeParseMethods(raw: string): Record<string, number> {
+  try {
+    const parsed = JSON.parse(raw || '{}')
+    return parsed && typeof parsed === 'object' ? parsed : {}
+  } catch {
+    return {}
+  }
+}
+
+function SalesTable({ rows, busy, onCancel }: { rows: PosSale[]; busy: boolean; onCancel: (s: PosSale) => void }) {
+  return (
+    <div className="table-scroll">
+      <table className="growth-table">
+        <thead><tr><th>Venda</th><th>Quando</th><th>Terminal</th><th>Evento</th><th>Pagamento</th><th>Status</th><th>Valor</th><th /></tr></thead>
+        <tbody>{rows.map(s => (
+          <tr key={s.id}>
+            <td><strong>{s.code}</strong>{s.closingId && <small className="phase13-cell-sub">caixa fechado</small>}</td>
+            <td>{time(s.createdAt)}</td>
+            <td>{s.terminal?.name ?? '—'}</td>
+            <td>{s.event?.title ?? '—'}</td>
+            <td>{METHOD[s.paymentMethod]?.label ?? s.paymentMethod}</td>
+            <td><span className={`status-badge ${s.status === 'aprovada' ? 'green' : 'gray'}`}>{s.status}</span></td>
+            <td><strong>{money(s.amountCents)}</strong></td>
+            <td><div className="row-actions">{s.status === 'aprovada' && !s.closingId && <button data-perm="edit" className="icon-action danger" title="Cancelar venda" disabled={busy} onClick={() => onCancel(s)}><Ban size={14} /></button>}</div></td>
+          </tr>
+        ))}</tbody>
+      </table>
+    </div>
+  )
+}
 
 export default function POSPage({ events, initialTab = 'overview', notify, producerId, producerName }: Props) {
   const pid = producerId ?? undefined
@@ -41,11 +73,19 @@ export default function POSPage({ events, initialTab = 'overview', notify, produ
   const load = () => Promise.all([getPosTerminals(pid), getPosSales(pid), getPosClosings(pid)])
     .then(([t, s, c]) => { setTerminals(t); setSales(s); setClosings(c) })
     .catch(e => notify(e.message)).finally(() => setLoading(false))
-  useEffect(() => { setLoading(true); load() }, [producerId])
+  useEffect(() => {
+    let active = true
+    setLoading(true)
+    Promise.all([getPosTerminals(pid), getPosSales(pid), getPosClosings(pid)])
+      .then(([t, s, c]) => { if (active) { setTerminals(t); setSales(s); setClosings(c) } })
+      .catch(e => { if (active) notify(e.message) })
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [producerId])
 
-  const run = async (fn: () => Promise<unknown>, ok: string) => {
+  const run = async (fn: () => Promise<any>, ok: string | ((r: any) => string)) => {
     setBusy(true)
-    try { await fn(); notify(ok); await load(); return true } catch (e: any) { notify(e.message); return false } finally { setBusy(false) }
+    try { const r = await fn(); notify(typeof ok === 'function' ? ok(r) : ok); await load(); return true } catch (e: any) { notify(e.message); return false } finally { setBusy(false) }
   }
 
   const open = sales.filter(s => s.closingId === null)
@@ -81,26 +121,6 @@ export default function POSPage({ events, initialTab = 'overview', notify, produ
   const cancel = (s: PosSale) => { if (confirm(`Cancelar a venda ${s.code} de ${money(s.amountCents)}? O valor sai do saldo.`)) run(() => cancelPosSale(s.id), `Venda ${s.code} cancelada.`) }
   const toggle = (t: PosTerminal) => run(() => setPosTerminalStatus(t.id, t.status === 'online' ? 'offline' : 'online'), `Terminal ${t.name} ${t.status === 'online' ? 'desligado' : 'online'}.`)
 
-  const SalesTable = ({ rows }: { rows: PosSale[] }) => (
-    <div className="table-scroll">
-      <table className="growth-table">
-        <thead><tr><th>Venda</th><th>Quando</th><th>Terminal</th><th>Evento</th><th>Pagamento</th><th>Status</th><th>Valor</th><th /></tr></thead>
-        <tbody>{rows.map(s => (
-          <tr key={s.id}>
-            <td><strong>{s.code}</strong>{s.closingId && <small className="phase13-cell-sub">caixa fechado</small>}</td>
-            <td>{time(s.createdAt)}</td>
-            <td>{s.terminal?.name ?? '—'}</td>
-            <td>{s.event?.title ?? '—'}</td>
-            <td>{METHOD[s.paymentMethod]?.label ?? s.paymentMethod}</td>
-            <td><span className={`status-badge ${s.status === 'aprovada' ? 'green' : 'gray'}`}>{s.status}</span></td>
-            <td><strong>{money(s.amountCents)}</strong></td>
-            <td><div className="row-actions">{s.status === 'aprovada' && !s.closingId && <button data-perm="edit" className="icon-action danger" title="Cancelar venda" disabled={busy} onClick={() => cancel(s)}><Ban size={14} /></button>}</div></td>
-          </tr>
-        ))}</tbody>
-      </table>
-    </div>
-  )
-
   const tabs: [Tab, string][] = [['overview', 'Visão geral'], ['terminals', 'Terminais'], ['sales', 'Vendas'], ['closing', 'Fechamento de caixa']]
 
   return (
@@ -108,7 +128,7 @@ export default function POSPage({ events, initialTab = 'overview', notify, produ
       <div className="growth-intro growth-actions">
         <div><p className="eyebrow">OPERAÇÃO PRESENCIAL · {producerName.toUpperCase()}</p><h2>Terminais POS</h2><p>Terminais, vendas presenciais e fechamento de caixa. Cada venda entra no saldo do Financeiro na hora.</p></div>
         <div className="page-actions">
-          <button data-perm="edit" className="btn secondary" disabled={busy || !terminals.length} onClick={() => run(() => syncPosTerminals(pid).then(r => r), 'Terminais online sincronizados.')}><RotateCcw size={16} /> Sincronizar</button>
+          <button data-perm="edit" className="btn secondary" disabled={busy || !terminals.length} onClick={() => run(() => syncPosTerminals(pid), (r: { synced: number }) => `${r.synced} terminal(is) online sincronizado(s).`)}><RotateCcw size={16} /> Sincronizar</button>
           <button data-perm="create" className="btn primary" disabled={!online.length} title={online.length ? '' : 'Nenhum terminal online'} onClick={openSale}><ShoppingCart size={16} /> Nova venda</button>
         </div>
       </div>
@@ -139,7 +159,7 @@ export default function POSPage({ events, initialTab = 'overview', notify, produ
         </div>
         <article className="growth-panel">
           <div className="panel-head"><div><h3>Últimas vendas</h3><p>{loading ? 'Carregando...' : `${sales.length} venda(s) no total`}</p></div><button className="btn secondary" onClick={() => setTab('sales')}>Ver histórico</button></div>
-          {sales.length ? <SalesTable rows={sales.slice(0, 6)} /> : <Empty icon={ShoppingCart} title="Nenhuma venda ainda" text="Cadastre um terminal e registre a primeira venda presencial." />}
+          {sales.length ? <SalesTable rows={sales.slice(0, 6)} busy={busy} onCancel={cancel} /> : <Empty icon={ShoppingCart} title="Nenhuma venda ainda" text="Cadastre um terminal e registre a primeira venda presencial." />}
         </article>
       </>}
 
@@ -170,7 +190,7 @@ export default function POSPage({ events, initialTab = 'overview', notify, produ
               <select className="toolbar-select" value={eventFilter} onChange={e => setEventFilter(e.target.value)}><option value="">Todos os eventos</option>{events.map(e => <option key={e.id} value={e.id}>{e.title}</option>)}</select>
             </div>
           </div>
-          {shownSales.length ? <SalesTable rows={shownSales} /> : <Empty icon={ShoppingCart} title="Nenhuma venda encontrada" text="Ajuste a busca ou registre uma nova venda." />}
+          {shownSales.length ? <SalesTable rows={shownSales} busy={busy} onCancel={cancel} /> : <Empty icon={ShoppingCart} title="Nenhuma venda encontrada" text="Ajuste a busca ou registre uma nova venda." />}
         </article>
       )}
 
@@ -180,7 +200,7 @@ export default function POSPage({ events, initialTab = 'overview', notify, produ
             <div className="panel-head"><div><h3>Caixa em aberto</h3><p>{open.length} venda(s) desde o último fechamento · {money(openTotal)} aprovados</p></div></div>
             <div className="page-actions"><button data-perm="create" className="btn primary" disabled={!open.length} onClick={() => { setCloseEvent(''); setModal('closing') }}><LockKeyhole size={16} /> Fechar caixa</button></div>
           </div>
-          {open.length ? <SalesTable rows={open} /> : <Empty icon={LockKeyhole} title="Caixa zerado" text="Não há vendas em aberto. Novas vendas aparecem aqui até o próximo fechamento." />}
+          {open.length ? <SalesTable rows={open} busy={busy} onCancel={cancel} /> : <Empty icon={LockKeyhole} title="Caixa zerado" text="Não há vendas em aberto. Novas vendas aparecem aqui até o próximo fechamento." />}
         </article>
         <article className="growth-panel">
           <div className="panel-head"><div><h3>Fechamentos</h3><p>Histórico dos caixas fechados</p></div></div>
@@ -188,7 +208,7 @@ export default function POSPage({ events, initialTab = 'overview', notify, produ
             <div className="table-scroll"><table className="growth-table">
               <thead><tr><th>Fechamento</th><th>Quando</th><th>Evento</th><th>Vendas</th><th>Por pagamento</th><th>Total</th></tr></thead>
               <tbody>{closings.map(c => {
-                const by = JSON.parse(c.byMethodJson || '{}') as Record<string, number>
+                const by = safeParseMethods(c.byMethodJson)
                 return <tr key={c.id}><td><strong>{c.code}</strong></td><td>{time(c.closedAt)}</td><td>{events.find(e => e.id === c.eventId)?.title ?? 'Todos'}</td><td>{c.salesCount}{c.cancelledCount ? <small className="phase13-cell-sub">{c.cancelledCount} cancelada(s)</small> : null}</td><td>{Object.entries(by).map(([m, v]) => `${METHOD[m as PosSale['paymentMethod']]?.label ?? m} ${money(v)}`).join(' · ') || '—'}</td><td><strong>{money(c.totalCents)}</strong></td></tr>
               })}</tbody>
             </table></div>

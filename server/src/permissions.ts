@@ -37,11 +37,17 @@ export function ceiling(role: string, m: Module, a: Action) {
 // Restrições gravadas (role|module|action -> allowed). Recarregadas após salvar.
 let overrides = new Map<string, boolean>()
 let loadedAt = 0
+let inflight: Promise<void> | null = null
+
 export async function loadOverrides(force = false) {
   if (!force && Date.now() - loadedAt < 60_000) return
-  const rows = await prisma.rolePermission.findMany()
-  overrides = new Map(rows.map(r => [`${r.role}|${r.module}|${r.action}`, r.allowed]))
-  loadedAt = Date.now()
+  if (inflight && !force) return inflight
+  inflight = (async () => {
+    const rows = await prisma.rolePermission.findMany()
+    overrides = new Map(rows.map(r => [`${r.role}|${r.module}|${r.action}`, r.allowed]))
+    loadedAt = Date.now()
+  })().finally(() => { inflight = null })
+  return inflight
 }
 
 export function allowed(role: string, m: Module, a: Action) {
@@ -77,21 +83,64 @@ const PREFIX: [string, Module][] = [
 /** Leituras que qualquer usuário autenticado precisa (ex.: nome da própria produtora no topo). */
 const OPEN_READS = ['/api/producers']
 
-export function moduleOf(baseUrl: string): Module | null {
-  return PREFIX.find(([p]) => baseUrl === p || baseUrl.startsWith(`${p}/`))?.[1] ?? null
+/** Rotas autenticadas que não pertencem a um módulo RBAC (fail-closed para qualquer outra). */
+export const AUTH_BYPASS_BASES = ['/api/auth']
+
+export function normalizeBaseUrl(baseUrl: string): string {
+  return baseUrl.toLowerCase().replace(/\/+$/, '')
 }
 
-/** GET = ver; DELETE = excluir; POST sem id na rota = criar; demais POST/PATCH/PUT = editar. */
-export function actionOf(method: string, path: string): Action {
+export function moduleOf(baseUrl: string): Module | null {
+  const b = normalizeBaseUrl(baseUrl)
+  return PREFIX.find(([p]) => b === p || b.startsWith(`${p}/`))?.[1] ?? null
+}
+
+/**
+ * Classifica o método + caminho na ação RBAC correta, tratando endpoints POST
+ * somente-leitura, ações operacionais e criação de sub-recursos sob :id.
+ */
+export function actionOf(method: string, path: string, baseUrl = ''): Action {
   const m = method.toUpperCase()
+  const p = path.toLowerCase().replace(/\/+$/, '') || '/'
+  const b = normalizeBaseUrl(baseUrl)
+
   if (m === 'GET' || m === 'HEAD' || m === 'OPTIONS') return 'view'
   if (m === 'DELETE') return 'delete'
-  if (m === 'POST' && !path.split('/').some(seg => /^\d+$/.test(seg))) return 'create'
+  if (m === 'POST') {
+    // POST somente-leitura (preview / validação sem mutação)
+    if (b === '/api/growth' && (p === '/coupons/validate' || p === '/segments/preview')) return 'view'
+    // Ações operacionais sem id na rota -> edit
+    if (
+      (b === '/api/pos' && p === '/terminals/sync') ||
+      (b === '/api/automation' && p === '/recoveries/process-queue') ||
+      (b === '/api/finance/reconciliation' && p === '/auto') ||
+      (b === '/api/marketing' && p === '/utm/abandon-sweep')
+    ) return 'edit'
+    // Criação de sub-recursos sob :id -> create
+    if (
+      (b === '/api/support' && /^\/tickets\/\d+\/messages$/.test(p)) ||
+      (b === '/api/finance/reconciliation' && /^\/\d+\/create-expense$/.test(p))
+    ) return 'create'
+
+    if (!p.split('/').some(seg => /^\d+$/.test(seg))) return 'create'
+  }
   return 'edit'
 }
 
 export function isOpenRead(baseUrl: string, action: Action) {
-  return action === 'view' && OPEN_READS.includes(baseUrl)
+  return action === 'view' && OPEN_READS.includes(normalizeBaseUrl(baseUrl))
+}
+
+/**
+ * Permite que `producer-operation` (PDV/Operação) valide e resgate cupons sem abrir todo o módulo Marketing.
+ */
+export function isOperationCouponAccess(role: string, baseUrl: string, method: string, path: string): boolean {
+  if (role !== 'producer-operation') return false
+  if (normalizeBaseUrl(baseUrl) !== '/api/growth' || method.toUpperCase() !== 'POST') return false
+  const p = path.toLowerCase().replace(/\/+$/, '')
+  if (p === '/coupons/validate') return allowed(role, 'pos', 'view')
+  if (/^\/coupons\/\d+\/redeem$/.test(p)) return allowed(role, 'pos', 'edit')
+  return false
 }
 
 export const MODULE_LABEL: Record<Module, string> = {

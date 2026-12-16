@@ -14,7 +14,7 @@ securityRouter.get('/', requireRoles('admin-master', 'admin', 'producer-admin'),
 })
 
 const schema = z.object({
-  passwordMinLength: z.number().int().min(6, 'mínimo de 6 caracteres').max(64),
+  passwordMinLength: z.number().int().min(8, 'mínimo de 8 caracteres').max(64),
   passwordRequireMixed: z.boolean(),
   sessionHours: z.number().int().min(1, 'sessão de pelo menos 1 hora').max(24, 'sessão de no máximo 24 horas'),
   lockoutEnabled: z.boolean(),
@@ -24,9 +24,13 @@ const schema = z.object({
 
 securityRouter.put('/', requireRoles('admin-master', 'admin'), async (req: AuthRequest, res) => {
   const next = schema.parse(req.body)
-  const before = await getPolicy()
+  const before = await getPolicy(true)
   await savePolicy(next)
-  const changed = Object.fromEntries(Object.entries(next).filter(([k, v]) => before[k as keyof typeof before] !== v).map(([k, v]) => [k, { de: before[k as keyof typeof before], para: v }]))
+  const changed = Object.fromEntries(
+    Object.entries(next)
+      .filter(([k, v]) => before[k as keyof typeof before] !== v)
+      .map(([k, v]) => [k, { de: before[k as keyof typeof before], para: v }]),
+  )
   await audit(req, req.auth!.id, null, 'security.update', 'SecurityPolicy', '1', changed)
   res.json({ policy: next, passwordRule: describePassword(next) })
 })

@@ -8,12 +8,22 @@ type Draft = Record<string, boolean> // `${module}|${action}` -> allowed
 
 export default function PermissionsPage({ notify }: { notify: (m: string) => void }) {
   const [doc, setDoc] = useState<PermissionsDoc | null>(null)
+  const [loadError, setLoadError] = useState('')
   const [users, setUsers] = useState<AppUser[]>([])
   const [role, setRole] = useState<Role>('producer-admin')
   const [draft, setDraft] = useState<Draft>({})
   const [busy, setBusy] = useState(false)
 
-  const load = () => getPermissions().then(setDoc).catch(e => notify(e.message))
+  const load = () => {
+    setLoadError('')
+    return getPermissions()
+      .then(setDoc)
+      .catch(e => {
+        const msg = e instanceof Error ? e.message : 'Falha ao carregar permissões.'
+        setLoadError(msg)
+        notify(msg)
+      })
+  }
   useEffect(() => { load(); getUsers().then(setUsers).catch(() => {}) }, [])
   useEffect(() => setDraft({}), [role])
 
@@ -85,7 +95,12 @@ export default function PermissionsPage({ notify }: { notify: (m: string) => voi
             <div className="panel-head"><div><h3>{roleLabel[role]}</h3><p>{role === 'admin-master' ? 'Acesso total, não editável.' : editableRole ? 'Clique para ligar ou desligar.' : 'Só o Admin Master altera este perfil.'}</p></div></div>
             {editableRole && restricted(role) > 0 && <div className="page-actions"><button className="btn secondary" disabled={busy} onClick={reset}><RotateCcw size={16} /> Restaurar padrão</button></div>}
           </div>
-          {!doc ? <p className="modal-hint">Carregando...</p> : (
+          {loadError ? (
+            <div className="modal-hint">
+              <p>{loadError}</p>
+              <button type="button" className="btn secondary" onClick={() => void load()}>Tentar novamente</button>
+            </div>
+          ) : !doc ? <p className="modal-hint">Carregando...</p> : (
             <div className="table-scroll">
               <table className="growth-table perm-matrix">
                 <thead><tr><th>Módulo</th>{doc.actions.map(a => <th key={a}>{actionLabel[a]}</th>)}</tr></thead>

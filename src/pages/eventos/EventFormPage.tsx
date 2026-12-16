@@ -3,10 +3,11 @@ import { useEffect, useState } from 'react'
 import type { EventItem, EventStatus } from '../../data/events'
 
 type Props = {
-  mode: 'new'|'edit'
+  mode: 'new' | 'edit'
   event?: EventItem | null
-  onCancel:()=>void
-  onSave:(event:EventItem)=>void
+  producerName?: string
+  onCancel: () => void
+  onSave: (event: EventItem) => Promise<void> | void
 }
 
 const blank: EventItem = {
@@ -14,22 +15,36 @@ const blank: EventItem = {
   available:0, courtesy:0, occupancy:'0.0%', cover:'custom', status:'rascunho', category:'Show', producer:'DiskIngressos', visibility:'publico', producerId:1
 }
 
-export default function EventFormPage({mode,event,onCancel,onSave}:Props){
-  const [form,setForm] = useState<EventItem>(event || blank)
-  const [step,setStep] = useState(1)
-  useEffect(()=>setForm(event || blank),[event,mode])
+export default function EventFormPage({ mode, event, producerName, onCancel, onSave }: Props) {
+  const [form, setForm] = useState<EventItem>(event || blank)
+  const [step, setStep] = useState(1)
+  const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
+  useEffect(() => { setForm(event || { ...blank, producer: producerName || blank.producer }); setError('') }, [event, mode, producerName])
 
-  const update = (key:keyof EventItem, value:string|number) => setForm(prev=>({...prev,[key]:value}))
-  const submit = () => {
-    if(!form.title.trim() || !form.venue.trim() || !form.date.trim()) return
-    onSave({...form, id: form.id || Date.now(), code: form.code || String(Math.floor(4000+Math.random()*5000))})
+  const update = (key: keyof EventItem, value: string | number) => setForm(prev => ({ ...prev, [key]: value }))
+  const submit = async () => {
+    if (!form.title.trim() || !form.venue.trim() || !form.date.trim()) {
+      setError('Preencha nome do evento, local e data de início.')
+      return
+    }
+    setError('')
+    setSaving(true)
+    try {
+      await onSave({ ...form, code: form.code || String(Math.floor(4000 + Math.random() * 5000)) })
+    } catch (e: any) {
+      setError(e?.message || 'Erro ao salvar evento.')
+    } finally {
+      setSaving(false)
+    }
   }
 
   return <>
     <section className="page-head form-page-head">
-      <div><button className="back-link" onClick={onCancel}><ArrowLeft size={17}/> Voltar para eventos</button><p className="eyebrow">EVENTOS / {mode==='new'?'NOVO':'EDITAR'}</p><h1>{mode==='new'?'Criar novo evento':'Editar evento'}</h1><p className="head-subtitle">Configure as informações principais, publicação e capacidade.</p></div>
-      <button data-perm="edit" className="primary-btn" onClick={submit}><Save size={18}/>{mode==='new'?'Salvar evento':'Salvar alterações'}</button>
+      <div><button type="button" className="back-link" onClick={onCancel}><ArrowLeft size={17} /> Voltar para eventos</button><p className="eyebrow">EVENTOS / {mode === 'new' ? 'NOVO' : 'EDITAR'}</p><h1>{mode === 'new' ? 'Criar novo evento' : 'Editar evento'}</h1><p className="head-subtitle">Configure as informações principais, publicação e capacidade.</p></div>
+      <button type="button" data-perm={mode === 'new' ? 'create' : 'edit'} className="primary-btn" disabled={saving} onClick={submit}><Save size={18} />{saving ? 'Salvando...' : mode === 'new' ? 'Salvar evento' : 'Salvar alterações'}</button>
     </section>
+    {error && <div className="login-error" role="alert" style={{ marginBottom: 16 }}>{error}</div>}
 
     <div className="wizard-steps">
       {[['1','Informações'],['2','Local e data'],['3','Ingressos'],['4','Publicação']].map(([n,label],i)=><button key={n} className={step===i+1?'active':''} onClick={()=>setStep(i+1)}><span>{step>i+1?<Check size={14}/>:n}</span>{label}{i<3&&<ChevronRight size={15}/>}</button>)}
@@ -41,7 +56,7 @@ export default function EventFormPage({mode,event,onCancel,onSave}:Props){
         <div className="form-grid two">
           <label className="field span-2"><span>Nome do evento *</span><input value={form.title} onChange={e=>update('title',e.target.value)} placeholder="Ex.: Festival de Música 2027"/></label>
           <label className="field"><span>Categoria</span><select value={form.category} onChange={e=>update('category',e.target.value)}><option>Show</option><option>Festival</option><option>Congresso</option><option>Teatro</option><option>Esporte</option><option>Música</option></select></label>
-          <label className="field"><span>Produtora</span><input value={form.producer} onChange={e=>update('producer',e.target.value)}/></label>
+          <label className="field"><span>Produtora</span><input value={producerName || form.producer} disabled /></label>
           <label className="field span-2"><span>Descrição</span><textarea rows={4} value={form.description || ''} onChange={e=>update('description',e.target.value)} placeholder="Apresente o evento, atrações e informações importantes."/></label>
         </div>
 
@@ -59,7 +74,7 @@ export default function EventFormPage({mode,event,onCancel,onSave}:Props){
         <div className="form-grid two">
           <label className="field"><span>Ingressos disponíveis</span><input type="number" min="0" value={form.available} onChange={e=>update('available',Number(e.target.value))}/></label>
           <label className="field"><span>Cortesias</span><input type="number" min="0" value={form.courtesy} onChange={e=>update('courtesy',Number(e.target.value))}/></label>
-          <label className="field"><span>Status</span><select value={form.status} onChange={e=>update('status',e.target.value as EventStatus)}><option value="rascunho">Rascunho</option><option value="ativo">Ativo</option><option value="inativo">Inativo</option></select></label>
+          <label className="field"><span>Status</span><select value={form.status} onChange={e=>update('status',e.target.value as EventStatus)}><option value="rascunho">Rascunho</option><option value="ativo">Ativo</option><option value="pausado">Pausado</option><option value="encerrado">Encerrado</option></select></label>
           <label className="field"><span>Visibilidade</span><select value={form.visibility} onChange={e=>update('visibility',e.target.value)}><option value="publico">Público</option><option value="privado">Privado</option></select></label>
         </div>
       </section>

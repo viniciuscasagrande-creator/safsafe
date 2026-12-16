@@ -3,14 +3,25 @@ import { KeyRound, LockKeyhole, Save, ShieldAlert, ShieldCheck, TimerReset, Undo
 import { getSecurity, saveSecurity, type SecurityPolicy } from '../../services/api'
 
 type NumKey = 'passwordMinLength' | 'sessionHours' | 'lockoutAttempts' | 'lockoutMinutes'
-const limits: Record<NumKey, [number, number]> = { passwordMinLength: [6, 64], sessionHours: [1, 24], lockoutAttempts: [3, 20], lockoutMinutes: [1, 1440] }
+const limits: Record<NumKey, [number, number]> = { passwordMinLength: [8, 64], sessionHours: [1, 24], lockoutAttempts: [3, 20], lockoutMinutes: [1, 1440] }
 
 export default function SecurityPage({ notify }: { notify: (m: string) => void }) {
   const [saved, setSaved] = useState<SecurityPolicy | null>(null)
   const [cfg, setCfg] = useState<SecurityPolicy | null>(null)
+  const [loadError, setLoadError] = useState('')
   const [busy, setBusy] = useState(false)
 
-  useEffect(() => { getSecurity().then(r => { setSaved(r.policy); setCfg(r.policy) }).catch(e => notify(e.message)) }, [])
+  const load = () => {
+    setLoadError('')
+    getSecurity()
+      .then(r => { setSaved(r.policy); setCfg(r.policy) })
+      .catch(e => {
+        const msg = e instanceof Error ? e.message : 'Falha ao carregar políticas de segurança.'
+        setLoadError(msg)
+        notify(msg)
+      })
+  }
+  useEffect(() => { load() }, [])
 
   const dirty = !!cfg && !!saved && JSON.stringify(cfg) !== JSON.stringify(saved)
   const invalid = cfg ? (Object.keys(limits) as NumKey[]).find(k => !Number.isInteger(cfg[k]) || cfg[k] < limits[k][0] || cfg[k] > limits[k][1]) : undefined
@@ -22,6 +33,14 @@ export default function SecurityPage({ notify }: { notify: (m: string) => void }
     catch (e: any) { notify(e.message) } finally { setBusy(false) }
   }
 
+  if (loadError) {
+    return (
+      <section className="growth-page">
+        <p className="modal-hint">{loadError}</p>
+        <button type="button" className="btn secondary" onClick={load}>Tentar novamente</button>
+      </section>
+    )
+  }
   if (!cfg) return <section className="growth-page"><p className="modal-hint">Carregando políticas...</p></section>
 
   // Funções (não componentes): componentes declarados aqui seriam recriados a cada tecla e o campo perderia o foco.
@@ -49,7 +68,7 @@ export default function SecurityPage({ notify }: { notify: (m: string) => void }
       <div className="sec-grid">
         <article className="growth-panel sec-card">
           <header><span className="sec-icon"><KeyRound size={20} /></span><div><h3>Senhas</h3><p>Exigidas ao criar usuário ou redefinir senha</p></div></header>
-          <div className="sec-row"><div><strong>Tamanho mínimo</strong><small>Entre 6 e 64 caracteres.</small></div>{num('passwordMinLength', 'caracteres')}</div>
+          <div className="sec-row"><div><strong>Tamanho mínimo</strong><small>Entre 8 e 64 caracteres.</small></div>{num('passwordMinLength', 'caracteres')}</div>
           <div className="sec-row"><div><strong>Senha forte</strong><small>Maiúscula, minúscula, número e símbolo.</small></div>{toggle('passwordRequireMixed')}</div>
           <p className="sec-preview">Regra atual: mínimo de {Number.isNaN(cfg.passwordMinLength) ? '?' : cfg.passwordMinLength} caracteres{cfg.passwordRequireMixed ? ', com maiúscula, minúscula, número e símbolo' : ''}.</p>
         </article>

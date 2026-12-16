@@ -1,5 +1,5 @@
 import { useEffect, useState, type ComponentType, type ReactNode } from 'react'
-import { can, canAccess, pageAllowed, type AppUser } from '../../auth/model'
+import { can, canAccess, isGlobalAdmin, pageAllowed, type AppUser } from '../../auth/model'
 import {
   ArrowLeft, WalletCards, HandCoins, TrendingUp, ReceiptText, TrendingDown, Landmark, PenTool, Scale,
   ChartNoAxesCombined, Split, Brain, CreditCard, Settings, ShieldCheck, LayoutDashboard, Ticket,
@@ -86,7 +86,6 @@ const financeItems: Item[] = [
   { key: 'finance-bank-accounts', label: 'Contas Bancárias', icon: Building },
   { key: 'finance-expenses', label: 'Despesas', icon: TrendingDown },
   { key: 'finance-bordero', label: 'Borderô', icon: FileSpreadsheet },
-  { key: 'finance-consolidated', label: 'Consolidado (12)', icon: CheckCircle2, badge: 'Fase 17' },
 ]
 
 // 3. CONTABILIDADE
@@ -149,12 +148,19 @@ export default function ModuleSidebar({ module, page, onNavigate, onHome, canAdm
   }, [module])
 
   const showFinance = !user || canAccess(user, 'finance')
+  const showEvents = !user || canAccess(user, 'events')
   const showMarketing = !user || canAccess(user, 'marketing')
   const showRemarketing = !user || canAccess(user, 'remarketing')
-  const visibleMain = mainItems.filter(it => {
+  const effectiveMain: Item[] = mainItems.map(it =>
+    it.key === 'profile-dashboard' && user && isGlobalAdmin(user)
+      ? { ...it, key: 'global-dashboard' as PageKey, label: 'Visão Global' }
+      : it,
+  )
+  const visibleMain = effectiveMain.filter(it => {
     if (it.key === 'new-event' && user && !['producer-admin', 'admin-master', 'admin'].includes(user.role)) return false
     if (user && !pageAllowed(user, it.key)) return false
     if (it.key === 'admin-hub' && !canAdmin) return false
+    if (['events', 'operations', 'lots'].includes(it.key) && !showEvents) return false
     // Módulos com permissão própria: não mostra o que o perfil não pode nem consultar.
     if (user && ['participants', 'facial'].includes(it.key) && !can(user, 'participants')) return false
     if (user && it.key === 'pos' && !canAccess(user, 'pos')) return false
@@ -193,13 +199,17 @@ export default function ModuleSidebar({ module, page, onNavigate, onHome, canAdm
           <ArrowLeft size={18} />
           <span>Navegação</span>
         </button>
-        <button
-          className="sidebar-quick-swap"
-          onClick={() => onNavigate(module === 'finance' ? 'events' : 'finance-dashboard')}
-          title="Alternar Visão"
-        >
-          <ArrowLeftRight size={18} />
-        </button>
+        {showEvents && showFinance && (
+          <button
+            type="button"
+            className="sidebar-quick-swap"
+            onClick={() => onNavigate(module === 'finance' ? 'events' : 'finance-dashboard')}
+            title="Alternar Visão"
+            aria-label="Alternar entre Eventos e Financeiro"
+          >
+            <ArrowLeftRight size={18} />
+          </button>
+        )}
       </div>
 
       <div className="nav-tools">
@@ -216,12 +226,12 @@ export default function ModuleSidebar({ module, page, onNavigate, onHome, canAdm
         )}
       </div>
 
-      {!filtering && !collapsed && (
+      {!filtering && !collapsed && showFinance && (
         <div className="sidebar-tier-badge">
           <span className="tier-tag expert">
-            <Sparkles size={11} /> NÍVEL EXPERT ATIVO
+            <Sparkles size={11} /> GESTÃO INTEGRADA
           </span>
-          <small>Financeiro + Contabilidade Integrada</small>
+          <small>Financeiro + Operação em tempo real</small>
         </div>
       )}
 
@@ -295,26 +305,30 @@ function NavItem({
 }) {
   const Icon = item.icon
   return (
-    <button
-      className={`module-nav-item ${active ? 'active' : ''} ${indent ? 'indent' : ''}`}
-      onClick={() => onNavigate(item.key)}
-      title={collapsed ? item.label : undefined}
-      aria-current={active ? 'page' : undefined}
-    >
-      <Icon size={19} strokeWidth={1.9} />
-      <span>{item.label}</span>
-      {item.tier === 'expert' && <span className="expert-dot" title="Recurso Expert" />}
+    <div className={`module-nav-item ${active ? 'active' : ''} ${indent ? 'indent' : ''}`}>
+      <button
+        type="button"
+        style={{ all: 'unset', display: 'flex', alignItems: 'center', gap: 'inherit', flex: 1, minWidth: 0, cursor: 'pointer', height: '100%' }}
+        onClick={() => onNavigate(item.key)}
+        title={collapsed ? item.label : undefined}
+        aria-current={active ? 'page' : undefined}
+      >
+        <Icon size={19} strokeWidth={1.9} />
+        <span>{item.label}</span>
+        {item.tier === 'expert' && <span className="expert-dot" title="Recurso Expert" />}
+      </button>
       {onToggleFavorite && (
-        <span
-          role="button"
-          tabIndex={-1}
+        <button
+          type="button"
           className={`nav-fav ${favorite ? 'on' : ''}`}
+          style={{ border: 0, background: 'transparent', cursor: 'pointer' }}
           title={favorite ? 'Remover dos favoritos' : 'Adicionar aos favoritos'}
+          aria-label={favorite ? `Remover ${item.label} dos favoritos` : `Adicionar ${item.label} aos favoritos`}
           onClick={e => { e.stopPropagation(); onToggleFavorite(item.key) }}
         >
           <Star size={14} />
-        </span>
+        </button>
       )}
-    </button>
+    </div>
   )
 }

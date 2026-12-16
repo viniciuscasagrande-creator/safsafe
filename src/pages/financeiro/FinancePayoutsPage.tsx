@@ -33,7 +33,15 @@ export default function FinancePayoutsPage({ notify, producerId, producerName, i
   const [busy, setBusy] = useState(false)
 
   const load = () => Promise.all([getPayouts(pid), getBalance(pid)]).then(([p, b]) => { setRows(p); setBalance(b) }).catch(e => notify(e.message)).finally(() => setLoading(false))
-  useEffect(() => { setLoading(true); load() }, [producerId, refreshKey])
+  useEffect(() => {
+    let active = true
+    setLoading(true)
+    Promise.all([getPayouts(pid), getBalance(pid)])
+      .then(([p, b]) => { if (active) { setRows(p); setBalance(b) } })
+      .catch(e => { if (active) notify(e.message) })
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [producerId, refreshKey])
 
   const confirmAction = async () => {
     if (!acting) return
@@ -75,6 +83,8 @@ export default function FinancePayoutsPage({ notify, producerId, producerName, i
         </div>
         {!loading && !rows.length ? (
           <Empty icon={Banknote} title="Nenhum repasse ainda" text="Quando houver saldo disponível, solicite o repasse para a conta da produtora."><button data-perm="create" className="btn primary" onClick={onRequestPayout}><Banknote size={16} /> Solicitar repasse</button></Empty>
+        ) : !shown.length ? (
+          <p className="modal-hint">Nenhum repasse encontrado com esses filtros.</p>
         ) : (
           <div className="table-scroll">
             <table className="growth-table">

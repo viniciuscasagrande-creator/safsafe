@@ -3,12 +3,21 @@ import bcrypt from 'bcryptjs'
 import crypto from 'node:crypto'
 const prisma = new PrismaClient()
 
-function demoToken(token:string){
-  const secret=process.env.TRACKING_TOKEN_SECRET||process.env.JWT_SECRET||'dev-only-change-me'
-  const key=crypto.createHash('sha256').update(secret).digest();const iv=crypto.randomBytes(12);const cipher=crypto.createCipheriv('aes-256-gcm',key,iv);const ciphertext=Buffer.concat([cipher.update(token,'utf8'),cipher.final()]);const tag=cipher.getAuthTag();return {tokenCiphertext:ciphertext.toString('base64'),tokenIv:iv.toString('base64'),tokenTag:tag.toString('base64'),tokenLast4:token.slice(-4)}
+function demoToken(token: string) {
+  const secret = process.env.TRACKING_TOKEN_SECRET || 'dev-only-tracking-secret'
+  const key = crypto.createHash('sha256').update(secret).digest()
+  const iv = crypto.randomBytes(12)
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv)
+  const ciphertext = Buffer.concat([cipher.update(token, 'utf8'), cipher.final()])
+  const tag = cipher.getAuthTag()
+  return { tokenCiphertext: ciphertext.toString('base64'), tokenIv: iv.toString('base64'), tokenTag: tag.toString('base64'), tokenLast4: token.slice(-4) }
 }
 
-async function main(){
+async function main() {
+  if (process.env.NODE_ENV === 'production' && process.env.ALLOW_DESTRUCTIVE_SEED !== 'true') {
+    throw new Error('Recusado: seed destrutivo não pode rodar em NODE_ENV=production sem ALLOW_DESTRUCTIVE_SEED=true.')
+  }
+  await prisma.bankStatementLine.deleteMany()
   await prisma.audience.deleteMany()
   await prisma.segment.deleteMany()
   await prisma.affiliate.deleteMany()
@@ -34,14 +43,19 @@ async function main(){
   await prisma.marketingCampaign.deleteMany()
   await prisma.checkIn.deleteMany()
   await prisma.posTransaction.deleteMany()
+  await prisma.posClosing.deleteMany()
   await prisma.financialTransaction.deleteMany()
+  await prisma.expense.deleteMany()
   await prisma.payout.deleteMany()
+  await prisma.bankAccount.deleteMany()
   await prisma.ticket.deleteMany()
   await prisma.participant.deleteMany()
   await prisma.order.deleteMany()
   await prisma.posTerminal.deleteMany()
   await prisma.lot.deleteMany()
   await prisma.auditLog.deleteMany()
+  await prisma.rolePermission.deleteMany()
+  await prisma.securityPolicy.deleteMany()
   await prisma.event.deleteMany()
   await prisma.user.deleteMany()
   await prisma.producer.deleteMany()
@@ -231,4 +245,9 @@ async function main(){
   await prisma.audience.create({data:{name:'Meta — Compradores Iron Maiden',destination:'meta',segmentId:seg.id,producerId:disk.id,size:1,withEmail:1,withPhone:0,refreshedAt:new Date()}})
   console.log('Fase 16.6: remarketing automático, fila de recuperação e atribuição UTM inicializados.')
 }
-main().finally(()=>prisma.$disconnect())
+main()
+  .catch(err => {
+    console.error('[seed] erro:', err)
+    process.exitCode = 1
+  })
+  .finally(() => prisma.$disconnect())

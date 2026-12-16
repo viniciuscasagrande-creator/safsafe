@@ -7,7 +7,7 @@ export const RESUME_KEY = 'disk_resume_page'
 /** Arquivo da tela não encontrado: servidor fora do ar ou deploy novo com a aba ainda na versão antiga. */
 export function isChunkError(err: unknown) {
   const msg = err instanceof Error ? `${err.name} ${err.message}` : String(err)
-  return /dynamically imported module|Failed to fetch|Importing a module script failed|error loading dynamically|ChunkLoadError|Loading chunk/i.test(msg)
+  return /dynamically imported module|Importing a module script failed|error loading dynamically|ChunkLoadError|Loading chunk/i.test(msg)
 }
 
 /** Recarrega uma vez para buscar a versão nova; se falhar de novo, deixa o aviso aparecer. */

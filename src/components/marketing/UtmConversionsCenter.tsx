@@ -10,6 +10,7 @@ import {
   createTrackingLink, getTrackingLinks, getUtmDashboard, sweepUtmAbandonments,
   type TrackingLink, type UtmDashboard, type UtmSummary, type UtmJourneyAction
 } from '../../services/api'
+import { escapeCsvCell, safeHttpUrl } from '../../utils/format'
 
 type Props={event:EventItem;notify:(message:string)=>void}
 type LinkOverview={link:TrackingLink;summary?:UtmSummary}
@@ -53,45 +54,51 @@ export default function UtmConversionsCenter({event,notify}:Props){
   }
  }
 
- useEffect(()=>{setSelectedId('');setDashboard(null);setOverview({});loadLinks()},[event.id])
+ const periodDays = period === 'today' ? 1 : period === 'all' ? undefined : Number(period)
+
+ useEffect(()=>{
+  setSelectedId('')
+  setDashboard(null)
+  setOverview({})
+  setForm({name:'',source:'instagram',medium:'cpc',campaign:`evento-${event.code}`,term:'',content:'',destination:`https://www.diskingressos.com.br/evento/${event.code}`})
+  loadLinks()
+ },[event.id, event.code])
  useEffect(()=>{
   if(!links.length){setOverview({});return}
   let alive=true
   setOverviewLoading(true)
   Promise.all(links.map(async l=>{
-   try{return [l.id,(await getUtmDashboard(event.id,l.id)).summary] as const}
+   try{return [l.id,(await getUtmDashboard(event.id,l.id,periodDays)).summary] as const}
    catch{return [l.id,undefined] as const}
   })).then(rows=>{
    if(alive)setOverview(Object.fromEntries(rows.filter(([,s])=>!!s)) as Record<number,UtmSummary>)
   }).finally(()=>alive&&setOverviewLoading(false))
   return()=>{alive=false}
- },[links,event.id])
+ },[links,event.id,periodDays])
 
  useEffect(()=>{
   if(!selectedId){setDashboard(null);return}
+  let alive=true
   setLoading(true)
-  getUtmDashboard(event.id,Number(selectedId))
-   .then(setDashboard)
-   .catch((e:any)=>notify(e.message||'Falha ao carregar métricas UTM.'))
-   .finally(()=>setLoading(false))
- },[selectedId,event.id])
+  getUtmDashboard(event.id,Number(selectedId),periodDays)
+   .then(d=>{ if(alive) setDashboard(d) })
+   .catch((e:any)=>{ if(alive) notify(e.message||'Falha ao carregar métricas UTM.') })
+   .finally(()=>{ if(alive) setLoading(false) })
+  return()=>{alive=false}
+ },[selectedId,event.id,periodDays])
 
  const sources=useMemo(()=>Array.from(new Set(links.map(l=>l.source).filter(Boolean) as string[])).sort(),[links])
  const visibleLinks=useMemo(()=>links.filter(l=>(sourceFilter==='all'||l.source===sourceFilter)&&`${l.name} ${l.source||''} ${l.medium||''} ${l.campaign||''} ${l.code}`.toLowerCase().includes(linkSearch.toLowerCase())),[links,sourceFilter,linkSearch])
  
  const totals=useMemo(()=>{
-  const mult = period === 'today' ? 0.14 : period === '7' ? 0.38 : period === '30' ? 0.72 : period === '90' ? 0.95 : 1
   return links.reduce((acc,l)=>{
    const s=overview[l.id]
-   const clk = Math.round((s?.visits??l.clicks) * mult)
-   const conv = Math.round((s?.finalized??l.conversions) * mult)
-   const rev = Math.round((s?.revenueCents??0) * mult)
-   acc.clicks+=clk
-   acc.conversions+=conv
-   acc.revenue+=rev
+   acc.clicks+=s?.visits??l.clicks
+   acc.conversions+=s?.finalized??l.conversions
+   acc.revenue+=s?.revenueCents??0
    return acc
   },{clicks:0,conversions:0,revenue:0})
- },[links,overview,period])
+ },[links,overview])
 
  const avgTicket=totals.conversions?Math.round(totals.revenue/totals.conversions):0
  const conversionRate=totals.clicks?(totals.conversions/totals.clicks)*100:0
@@ -140,16 +147,16 @@ export default function UtmConversionsCenter({event,notify}:Props){
    const revenue=((s?.revenueCents??0)/100).toFixed(2).replace('.',',')
    const convRate=visits?((conversions/visits)*100).toFixed(2).replace('.',','):'0,00'
    rows.push([
-    l.id,
-    `"${l.name.replace(/"/g,'""')}"`,
-    `"${(l.source||'').replace(/"/g,'""')}"`,
-    `"${(l.medium||'').replace(/"/g,'""')}"`,
-    `"${(l.campaign||'').replace(/"/g,'""')}"`,
-    `"${l.trackedUrl.replace(/"/g,'""')}"`,
-    visits,
-    conversions,
-    revenue,
-    convRate
+    escapeCsvCell(l.id),
+    escapeCsvCell(l.name),
+    escapeCsvCell(l.source||''),
+    escapeCsvCell(l.medium||''),
+    escapeCsvCell(l.campaign||''),
+    escapeCsvCell(l.trackedUrl),
+    escapeCsvCell(visits),
+    escapeCsvCell(conversions),
+    escapeCsvCell(revenue),
+    escapeCsvCell(convRate)
    ].join(';'))
   })
   const blob=new Blob(['\uFEFF'+rows.join('\n')],{type:'text/csv;charset=utf-8;'})
@@ -380,7 +387,7 @@ function DashboardContent({
    <div className="utm-selected-actions">
     <button onClick={()=>copy(data.link.trackedUrl)} title="Copiar link rastreado"><Copy size={15}/> Copiar link</button>
     <button onClick={onOpenQr} title="Visualizar QR Code"><QrCode size={15}/> QR</button>
-    <a href={data.link.trackedUrl} target="_blank" rel="noreferrer" title="Abrir link em nova aba"><ExternalLink size={15}/></a>
+    <a href={safeHttpUrl(data.link.trackedUrl)} target="_blank" rel="noopener noreferrer" title="Abrir link em nova aba"><ExternalLink size={15}/></a>
    </div>
   </section>
 
@@ -730,8 +737,9 @@ function RecoveryModal({dashboard,onClose,notify}:{dashboard:UtmDashboard;onClos
        <button data-perm="edit"
         className="utm-opp-btn"
         onClick={()=>{
-         const msg = encodeURIComponent(`Olá ${a.customerName || ''}! Notamos que seus ingressos para ${dashboard.link.name} ainda estão reservados no carrinho. Finalize agora: ${dashboard.link.trackedUrl}`)
-         window.open(`https://wa.me/?text=${msg}`, '_blank')
+         const phone = (a.customerPhone || '').replace(/\D/g, '')
+         const msg = encodeURIComponent(`Olá ${a.customerName || ''}! Notamos que seus ingressos para ${dashboard.link.name} ainda estão reservados no carrinho. Finalize agora: ${safeHttpUrl(dashboard.link.trackedUrl)}`)
+         window.open(`https://wa.me/${phone}?text=${msg}`, '_blank', 'noopener,noreferrer')
          notify('WhatsApp aberto com mensagem de recuperação!')
         }}
        >

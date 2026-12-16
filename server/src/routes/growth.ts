@@ -12,9 +12,23 @@ growthRouter.use(requireAuth)
 
 const writeRoles = ['admin-master', 'admin', 'producer-admin', 'producer-marketing']
 const readRoles = [...writeRoles, 'viewer']
-// A validação de cupom também é usada pela operação (venda no POS/bilheteria).
+// A validação de cupom também é usada pela operação (venda no POS/bilheteria); resgate nunca permite viewer.
 const couponCheckRoles = [...readRoles, 'producer-operation']
+const couponRedeemRoles = [...writeRoles, 'producer-operation']
 const PAID = ['pago', 'aprovado', 'confirmado']
+
+const httpUrl = z.string().trim().url('Informe a URL completa da página do evento (https://...).').refine(v => {
+  try {
+    const p = new URL(v).protocol
+    return p === 'http:' || p === 'https:'
+  } catch {
+    return false
+  }
+}, 'A URL deve iniciar com http:// ou https://.')
+
+function publicAppBaseUrl() {
+  return (process.env.PUBLIC_APP_URL || process.env.FRONTEND_URL?.split(',')[0] || 'http://localhost:3000').trim().replace(/\/+$/, '')
+}
 
 const id = (v: unknown) => Number(v)
 const optDate = z.string().optional().nullable()
@@ -58,7 +72,7 @@ function couponProblem(c: { status: string; startsAt: Date | null; endsAt: Date 
   if (c.startsAt && c.startsAt > now) return 'Cupom ainda não está válido.'
   if (c.endsAt && c.endsAt < now) return 'Cupom expirado.'
   if (c.maxUses !== null && c.usedCount >= c.maxUses) return 'Limite de usos atingido.'
-  if (c.eventId && eventId && c.eventId !== eventId) return 'Cupom não vale para este evento.'
+  if (c.eventId && c.eventId !== eventId) return 'Cupom não vale para este evento.'
   if (amountCents < c.minOrderCents) return `Pedido mínimo de R$ ${(c.minOrderCents / 100).toFixed(2).replace('.', ',')}.`
   return null
 }
@@ -79,17 +93,19 @@ growthRouter.post('/coupons', requireRoles(...writeRoles), async (req: AuthReque
   if (!parsed.success) return res.status(400).json({ message: parsed.error.issues[0]?.message || 'Dados do cupom inválidos.', issues: parsed.error.issues })
   const b = parsed.data
   const scope = await resolveProducer(req, res, b.producerId, b.eventId); if (!scope) return
+  const starts = toDate(b.startsAt), ends = toDate(b.endsAt)
+  if (starts && ends && ends.getTime() <= starts.getTime()) return res.status(400).json({ message: 'A data de expiração do cupom deve ser posterior ao início.' })
   const code = b.code.toUpperCase()
   if (await prisma.coupon.findUnique({ where: { producerId_code: { producerId: scope.producerId, code } } }))
     return res.status(409).json({ message: `Já existe um cupom ${code} nesta produtora.` })
   const row = await prisma.coupon.create({
     data: {
       code, description: b.description || null, discountType: b.discountType, discountValue: b.discountValue,
-      minOrderCents: b.minOrderCents, maxUses: b.maxUses ?? null, startsAt: toDate(b.startsAt), endsAt: toDate(b.endsAt),
+      minOrderCents: b.minOrderCents, maxUses: b.maxUses ?? null, startsAt: starts, endsAt: ends,
       producerId: scope.producerId, eventId: b.eventId || null,
     },
   })
-  await audit(req, ...actor(req), 'marketing.coupon.create', 'Coupon', String(row.id), { code })
+  await audit(req, req.auth!.id, scope.producerId, 'marketing.coupon.create', 'Coupon', String(row.id), { code })
   res.status(201).json(row)
 })
 
@@ -101,9 +117,12 @@ growthRouter.patch('/coupons/:id', requireRoles(...writeRoles), async (req: Auth
     maxUses: z.number().int().positive().optional().nullable(), endsAt: optDate,
   }).safeParse(req.body)
   if (!patch.success) return res.status(400).json({ message: 'Alteração inválida.' })
+  if (patch.data.maxUses !== undefined && patch.data.maxUses !== null && patch.data.maxUses < current.usedCount) {
+    return res.status(400).json({ message: `O cupom já foi usado ${current.usedCount} vez(es); o limite não pode ser menor.` })
+  }
   const { endsAt, ...rest } = patch.data
   const row = await prisma.coupon.update({ where: { id: current.id }, data: { ...rest, ...(endsAt !== undefined ? { endsAt: toDate(endsAt) } : {}) } })
-  await audit(req, ...actor(req), 'marketing.coupon.update', 'Coupon', String(row.id), patch.data)
+  await audit(req, req.auth!.id, current.producerId, 'marketing.coupon.update', 'Coupon', String(row.id), patch.data)
   res.json(row)
 })
 
@@ -112,7 +131,7 @@ growthRouter.delete('/coupons/:id', requireRoles(...writeRoles), async (req: Aut
   if (!current || !ownsProducer(req, current.producerId)) return res.status(404).json({ message: 'Cupom não encontrado.' })
   if (current.usedCount > 0) return res.status(409).json({ message: 'Cupom já utilizado: pause em vez de excluir, para manter o histórico.' })
   await prisma.coupon.delete({ where: { id: current.id } })
-  await audit(req, ...actor(req), 'marketing.coupon.delete', 'Coupon', String(current.id), { code: current.code })
+  await audit(req, req.auth!.id, current.producerId, 'marketing.coupon.delete', 'Coupon', String(current.id), { code: current.code })
   res.status(204).end()
 })
 
@@ -130,7 +149,7 @@ growthRouter.post('/coupons/validate', requireRoles(...couponCheckRoles), async 
 })
 
 /** Registra o uso do cupom em uma venda concluída (checkout / POS). */
-growthRouter.post('/coupons/:id/redeem', requireRoles(...couponCheckRoles), async (req: AuthRequest, res) => {
+growthRouter.post('/coupons/:id/redeem', requireRoles(...couponRedeemRoles), async (req: AuthRequest, res) => {
   const p = z.object({ amountCents: z.number().int().positive(), eventId: z.number().int().positive().optional() }).safeParse(req.body)
   if (!p.success) return res.status(400).json({ message: 'Informe o valor do pedido.' })
   const coupon = await prisma.coupon.findUnique({ where: { id: id(req.params.id) } })
@@ -144,7 +163,7 @@ growthRouter.post('/coupons/:id/redeem', requireRoles(...couponCheckRoles), asyn
     data: { usedCount: { increment: 1 }, discountGivenCents: { increment: discountCents }, revenueCents: { increment: p.data.amountCents - discountCents } },
   })
   if (!updated.count) return res.status(409).json({ message: 'Cupom em uso simultâneo, tente novamente.' })
-  await audit(req, ...actor(req), 'marketing.coupon.redeem', 'Coupon', String(coupon.id), { amountCents: p.data.amountCents, discountCents })
+  await audit(req, req.auth!.id, coupon.producerId, 'marketing.coupon.redeem', 'Coupon', String(coupon.id), { amountCents: p.data.amountCents, discountCents })
   res.json({ discountCents, finalCents: p.data.amountCents - discountCents })
 })
 
@@ -156,7 +175,7 @@ const affiliateSchema = z.object({
   phone: z.string().max(30).optional().nullable(),
   document: z.string().max(30).optional().nullable(),
   commissionPercent: z.number().min(0).max(100, 'A comissão vai de 0 a 100%.'),
-  destination: z.string().url('Informe a URL completa da página do evento (https://...).'),
+  destination: httpUrl,
   producerId: z.number().int().positive().optional(),
   eventId: z.number().int().positive().optional().nullable(),
 })
@@ -206,7 +225,7 @@ growthRouter.get('/affiliates', requireRoles(...readRoles), async (req: AuthRequ
       revenueCents: s.revenueCents,
       commissionCents: Math.round(s.revenueCents * r.commissionPercent / 100),
       trackedUrl: trackedUrl(r.trackingLink),
-      shortUrl: `${process.env.PUBLIC_APP_URL || 'http://localhost:5173'}/r/${r.trackingLink.code}`,
+      shortUrl: `${publicAppBaseUrl()}/r/${r.trackingLink.code}`,
     }
   }))
 })
@@ -441,7 +460,7 @@ growthRouter.get('/audiences/:id/export', requireRoles(...writeRoles), async (re
   const a = await prisma.audience.findUnique({ where: { id: id(req.params.id) }, include: { segment: true } })
   if (!a || !ownsProducer(req, a.producerId)) return res.status(404).json({ message: 'Público não encontrado.' })
   const out = await buildContacts(a.producerId, parseRules(a.segment.rulesJson))
-  await audit(req, ...actor(req), 'marketing.audience.export', 'Audience', String(a.id), { contacts: out.total, destination: a.destination })
+  await audit(req, req.auth!.id, a.producerId, 'marketing.audience.export', 'Audience', String(a.id), { contacts: out.total, destination: a.destination })
   res.json({ audience: { id: a.id, name: a.name, destination: a.destination }, contacts: out.contacts })
 })
 
@@ -470,10 +489,11 @@ growthRouter.get('/events/:id/overview', requireRoles(...readRoles), async (req:
   }
   const funnel = Object.fromEntries(actions.map(a => [a.action, { count: a._count._all, amountCents: a._sum.amountCents || 0 }]))
   const paid = attributions.filter(a => a.order && PAID.includes(a.order.status))
-  // Configuração efetiva por provedor: evento > produtora > global.
+  // Configuração efetiva por provedor: evento > produtora > global (ignorando mode === 'inherit').
   const rank = { event: 0, producer: 1, global: 2 } as Record<string, number>
   const tracking = [...new Set(trackingConfigs.map(t => t.provider))].map(provider => {
-    const cfg = trackingConfigs.filter(t => t.provider === provider).sort((a, b) => (rank[a.scope] ?? 9) - (rank[b.scope] ?? 9))[0]
+    const ordered = trackingConfigs.filter(t => t.provider === provider).sort((a, b) => (rank[a.scope] ?? 9) - (rank[b.scope] ?? 9))
+    const cfg = ordered.find(c => c.mode !== 'inherit') || ordered[ordered.length - 1]
     return { provider, scope: cfg.scope, mode: cfg.mode, externalId: cfg.mode === 'disabled' ? null : cfg.externalId }
   })
 

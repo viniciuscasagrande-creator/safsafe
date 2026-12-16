@@ -4,6 +4,7 @@ import Modal from '../ui/Modal'
 import type { EventItem } from '../../data/events'
 import { createExpense, deleteExpense, getExpenses, setExpenseStatus, updateExpense, type Expense, type ExpenseCategory, type PayMethod } from '../../services/api'
 import { downloadCsv, Empty, Kpi, money } from '../../pages/marketing/shared'
+import { addLocalDays, localDateIso, parseBrlToCents } from '../../utils/format'
 
 export const CATEGORY: Record<ExpenseCategory, string> = {
   infraestrutura: 'Infraestrutura', equipe: 'Equipe & portaria', marketing: 'Marketing', tecnologia: 'Tecnologia',
@@ -11,11 +12,11 @@ export const CATEGORY: Record<ExpenseCategory, string> = {
 }
 export const METHOD: Record<PayMethod, string> = { pix: 'Pix', boleto: 'Boleto', ted: 'TED', cartao: 'Cartão', dinheiro: 'Dinheiro', 'debito-automatico': 'Débito automático' }
 
-const today = () => new Date().toISOString().slice(0, 10)
+const today = () => localDateIso()
 const dayOf = (iso: string) => iso.slice(0, 10)
 const br = (iso: string | null) => (iso ? new Date(`${dayOf(iso)}T12:00:00`).toLocaleDateString('pt-BR') : '—')
-const toCents = (v: string) => Math.round(Number(v.replace(/\./g, '').replace(',', '.')) * 100)
-const addDays = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10) }
+const toCents = (v: string) => parseBrlToCents(v)
+const addDays = (n: number) => addLocalDays(n)
 
 /** Status de exibição: pendente com vencimento passado vira "atrasada". */
 export function expenseState(e: Expense) {
@@ -45,7 +46,16 @@ export default function ExpensesBoard({ mode, producerId, producerName, events, 
   const [busy, setBusy] = useState(false)
 
   const load = () => getExpenses(pid).then(setRows).catch(e => notify(e.message)).finally(() => setLoading(false))
-  useEffect(() => { setLoading(true); load() }, [producerId])
+  useEffect(() => {
+    let active = true
+    setLoading(true)
+    setEventId('')
+    getExpenses(pid)
+      .then(data => { if (active) setRows(data) })
+      .catch(e => { if (active) notify(e.message) })
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [producerId])
 
   const run = async (fn: () => Promise<unknown>, ok: string) => {
     setBusy(true)
@@ -87,7 +97,7 @@ export default function ExpensesBoard({ mode, producerId, producerName, events, 
     if (category && e.category !== category) return false
     if (eventId && String(e.eventId ?? '') !== eventId) return false
     return !q || `${e.description} ${e.supplier} ${e.documentNumber ?? ''} ${e.event?.title ?? ''}`.toLowerCase().includes(q)
-  }).sort((a, b) => payables ? a.dueDate.localeCompare(b.dueDate) : b.dueDate.localeCompare(a.dueDate)), [rows, status, category, eventId, q])
+  }).sort((a, b) => payables ? a.dueDate.localeCompare(b.dueDate) : b.dueDate.localeCompare(a.dueDate)), [rows, status, category, eventId, q, payables])
 
   const live = rows.filter(e => e.status !== 'cancelado')
   const sum = (f: (e: Expense) => boolean) => live.filter(f).reduce((a, e) => a + e.amountCents, 0)
@@ -195,7 +205,7 @@ export default function ExpensesBoard({ mode, producerId, producerName, events, 
           <label>Categoria<select value={form.category} onChange={e => setForm({ ...form, category: e.target.value as ExpenseCategory })}>{Object.entries(CATEGORY).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
           <label>Valor (R$)<input required inputMode="decimal" placeholder="0,00" value={form.amount} onChange={e => setForm({ ...form, amount: e.target.value })} /></label>
           <label>{form.paidNow ? 'Data do pagamento' : 'Vencimento'}<input required type="date" value={form.dueDate} onChange={e => setForm({ ...form, dueDate: e.target.value })} /></label>
-          <label>Evento<select required={!producerId} value={form.eventId} onChange={e => setForm({ ...form, eventId: e.target.value })}><option value="">{producerId ? 'Custo geral da produtora' : 'Escolha o evento'}</option>{events.map(ev => <option key={ev.id} value={ev.id}>{ev.title}</option>)}</select></label>
+          <label>Evento<select required={!producerId && modal === 'new'} value={form.eventId} onChange={e => setForm({ ...form, eventId: e.target.value })}><option value="">{producerId || modal !== 'new' ? 'Custo geral da produtora' : 'Escolha o evento'}</option>{events.map(ev => <option key={ev.id} value={ev.id}>{ev.title}</option>)}</select></label>
           <label>Forma de pagamento<select value={form.paymentMethod} onChange={e => setForm({ ...form, paymentMethod: e.target.value as PayMethod | '' })}><option value="">Não definida</option>{Object.entries(METHOD).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
           <label>Documento fiscal<input placeholder="NF, boleto, recibo" value={form.documentNumber} onChange={e => setForm({ ...form, documentNumber: e.target.value })} /></label>
           {modal === 'new' && <label className="toolbar-check"><input type="checkbox" checked={form.paidNow} onChange={e => setForm({ ...form, paidNow: e.target.checked })} /> Já está paga</label>}

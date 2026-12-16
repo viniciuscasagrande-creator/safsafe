@@ -1,340 +1,175 @@
-import { useState, useMemo } from 'react'
-import {
-  ReceiptText, Search, Filter, Download, ArrowDownLeft, ArrowUpRight,
-  CreditCard, Calendar, Eye, FileSpreadsheet, X, CheckCircle2,
-  Clock, AlertCircle, Sparkles, Building2, User
-} from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { ArrowDownLeft, ArrowUpRight, Download, Eye, ReceiptText, Search, WalletCards } from 'lucide-react'
+import Modal from '../../components/ui/Modal'
 import type { EventItem } from '../../data/events'
-import {
-  transactions, type FinancialTransaction
-} from '../../data/finance'
+import { getFinanceTransactions, type FinanceTransactionRow } from '../../services/api'
+import { downloadCsv, Empty, Kpi, money } from '../marketing/shared'
 
 type Props = {
   events: EventItem[]
+  producerId?: number | null
+  producerName?: string
   notify: (message: string) => void
   onNavigate?: (page: any) => void
 }
 
-const brl = (v: number) =>
-  new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v)
+const fmtDate = (iso: string) => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+const typeLabel: Record<string, string> = { entrada: 'Entrada', saida: 'Saída / Repasse', despesa: 'Despesa' }
+const statusTone: Record<string, string> = { liquidado: 'green', pendente: 'orange', cancelado: 'gray' }
 
-export default function FinanceStatementPage({ events, notify, onNavigate }: Props) {
+export default function FinanceStatementPage({ events, producerId = null, producerName = 'Todas as produtoras', notify }: Props) {
+  const pid = producerId ?? undefined
+  const [rows, setRows] = useState<FinanceTransactionRow[]>([])
+  const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
-  const [typeFilter, setTypeFilter] = useState('all')
-  const [methodFilter, setMethodFilter] = useState('all')
-  const [selectedTx, setSelectedTx] = useState<FinancialTransaction | null>(null)
-  const [txList] = useState<FinancialTransaction[]>(transactions)
+  const [typeFilter, setTypeFilter] = useState('')
+  const [statusFilter, setStatusFilter] = useState('')
+  const [eventFilter, setEventFilter] = useState('')
+  const [selectedTx, setSelectedTx] = useState<FinanceTransactionRow | null>(null)
 
-  const filtered = useMemo(() => {
-    return txList.filter(t => {
-      const q = search.toLowerCase()
-      const matchesSearch =
-        t.description.toLowerCase().includes(q) ||
-        t.event.toLowerCase().includes(q) ||
-        (t.orderCode || '').toLowerCase().includes(q) ||
-        (t.customer || '').toLowerCase().includes(q)
+  useEffect(() => {
+    let active = true
+    setLoading(true)
+    setEventFilter('')
+    getFinanceTransactions(pid)
+      .then(data => { if (active) setRows(data) })
+      .catch(e => { if (active) notify(e instanceof Error ? e.message : 'Erro ao carregar extrato.') })
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [producerId])
 
-      const matchesType = typeFilter === 'all' || t.type.toLowerCase() === typeFilter.toLowerCase()
-      const matchesMethod = methodFilter === 'all' || t.method.toLowerCase() === methodFilter.toLowerCase()
+  const q = search.trim().toLowerCase()
+  const filtered = useMemo(() => rows.filter(t => {
+    if (typeFilter && t.type !== typeFilter) return false
+    if (statusFilter && t.status !== statusFilter) return false
+    if (eventFilter && String(t.eventId ?? '') !== eventFilter) return false
+    return !q || `${t.code} ${t.description} ${t.category} ${t.event?.title ?? ''}`.toLowerCase().includes(q)
+  }), [rows, typeFilter, statusFilter, eventFilter, q])
 
-      return matchesSearch && matchesType && matchesMethod
-    })
-  }, [txList, search, typeFilter, methodFilter])
+  const live = filtered.filter(t => t.status !== 'cancelado')
+  const totalEntries = live.filter(t => t.type === 'entrada').reduce((a, t) => a + t.amountCents, 0)
+  const totalExits = live.filter(t => t.type !== 'entrada').reduce((a, t) => a + t.amountCents, 0)
+  const net = totalEntries - totalExits
 
-  // Summary Metrics
-  const totalEntries = filtered.filter(t => t.value > 0).reduce((acc, t) => acc + t.value, 0)
-  const totalExits = filtered.filter(t => t.value < 0).reduce((acc, t) => acc + Math.abs(t.value), 0)
-  const netTotal = totalEntries - totalExits
-
-  const exportCSV = () => {
-    const headers = ['ID', 'Data', 'Pedido', 'Descricao', 'Evento', 'Cliente', 'Tipo', 'Forma', 'Status', 'Valor (R$)']
-    const rows = [headers.join(';')]
-    filtered.forEach(t => {
-      rows.push([
-        t.id,
-        `"${t.date}"`,
-        `"${t.orderCode || ''}"`,
-        `"${t.description}"`,
-        `"${t.event}"`,
-        `"${t.customer || ''}"`,
-        `"${t.type}"`,
-        `"${t.method}"`,
-        `"${t.status}"`,
-        t.value.toFixed(2).replace('.', ',')
-      ].join(';'))
-    })
-    const blob = new Blob(['\uFEFF' + rows.join('\n')], { type: 'text/csv;charset=utf-8;' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `extrato_detalhado_${new Date().toISOString().slice(0, 10)}.csv`
-    document.body.appendChild(a)
-    a.click()
-    document.body.removeChild(a)
-    URL.revokeObjectURL(url)
-    notify('Extrato Financeiro exportado com sucesso em CSV!')
+  const exportCsv = () => {
+    downloadCsv(
+      'extrato-financeiro.csv',
+      ['Código', 'Data', 'Tipo', 'Categoria', 'Descrição', 'Evento', 'Status', 'Valor (R$)'],
+      filtered.map(t => [
+        t.code,
+        fmtDate(t.occurredAt),
+        typeLabel[t.type] ?? t.type,
+        t.category,
+        t.description,
+        t.event?.title ?? '—',
+        t.status,
+        ((t.type === 'entrada' ? t.amountCents : -t.amountCents) / 100).toFixed(2).replace('.', ','),
+      ]),
+    )
+    notify('Extrato exportado em CSV.')
   }
 
   return (
-    <div className="finance-dashboard-wrapper">
-      {/* Header Section */}
-      <section className="finance-header-section card-surface">
-        <div className="finance-header-left">
-          <span className="eyebrow">LANÇAMENTOS & CONCILIAÇÃO</span>
-          <div className="finance-title-row">
-            <h1>Extrato Financeiro Detalhado</h1>
-            <span className="pipeline-status-badge">
-              <CheckCircle2 size={13} /> Conciliação em Tempo Real
-            </span>
-          </div>
-          <p className="page-subtitle">
-            Histórico completo de vendas de ingressos, repasses bancários, taxas administrativas de gateway e estornos processados.
-          </p>
+    <section className="growth-page">
+      <div className="growth-intro growth-actions">
+        <div>
+          <p className="eyebrow">FINANCEIRO · {producerName.toUpperCase()}</p>
+          <h2>Extrato Financeiro</h2>
+          <p>Movimentações reais de vendas, repasses e despesas liquidadas ou pendentes no escopo selecionado.</p>
         </div>
-
-        <div className="finance-header-controls">
-          <div className="finance-action-buttons">
-            <button className="tool-btn" onClick={exportCSV} title="Exportar CSV">
-              <Download size={15} /> Exportar CSV
-            </button>
-          </div>
+        <div className="page-actions">
+          <button type="button" className="btn secondary" disabled={!filtered.length} onClick={exportCsv}>
+            <Download size={16} /> Exportar CSV
+          </button>
         </div>
-      </section>
+      </div>
 
-      {/* Summary KPI Strip */}
-      <section className="finance-kpis-grid">
-        <article className="finance-kpi-card card-surface kpi-green">
-          <div className="kpi-icon-wrap">
-            <ArrowDownLeft size={24} />
-          </div>
-          <div className="kpi-body">
-            <span className="kpi-label">Entradas (Vendas)</span>
-            <strong className="kpi-value">{brl(totalEntries)}</strong>
-            <div className="kpi-footer">
-              <span className="kpi-tag positive">+ 100% faturado</span>
-            </div>
-          </div>
-        </article>
+      <div className="growth-kpis">
+        <Kpi label="Entradas" value={money(totalEntries)} sub={`${live.filter(t => t.type === 'entrada').length} lançamento(s)`} icon={ArrowDownLeft} />
+        <Kpi label="Saídas & Despesas" value={money(totalExits)} sub={`${live.filter(t => t.type !== 'entrada').length} lançamento(s)`} icon={ArrowUpRight} />
+        <Kpi label="Resultado filtrado" value={money(net)} sub="Entradas menos saídas não canceladas" icon={WalletCards} />
+        <Kpi label="Registros" value={String(filtered.length)} sub={`de ${rows.length} no período`} icon={ReceiptText} />
+      </div>
 
-        <article className="finance-kpi-card card-surface kpi-orange">
-          <div className="kpi-icon-wrap">
-            <ArrowUpRight size={24} />
+      <article className="growth-panel">
+        <div className="list-toolbar">
+          <div className="panel-head">
+            <div><h3>Lançamentos</h3><p>{loading ? 'Carregando...' : `${filtered.length} lançamento(s)`}</p></div>
           </div>
-          <div className="kpi-body">
-            <span className="kpi-label">Saídas & Repasses</span>
-            <strong className="kpi-value">{brl(totalExits)}</strong>
-            <div className="kpi-footer">
-              <span className="kpi-tag neutral">Transferências efetuadas</span>
-            </div>
-          </div>
-        </article>
-
-        <article className="finance-kpi-card card-surface kpi-blue">
-          <div className="kpi-icon-wrap">
-            <ReceiptText size={24} />
-          </div>
-          <div className="kpi-body">
-            <span className="kpi-label">Resultado Líquido</span>
-            <strong className="kpi-value">{brl(netTotal)}</strong>
-            <div className="kpi-footer">
-              <span className="kpi-tag active">Balanço do Período</span>
-            </div>
-          </div>
-        </article>
-
-        <article className="finance-kpi-card card-surface kpi-purple">
-          <div className="kpi-icon-wrap">
-            <CreditCard size={24} />
-          </div>
-          <div className="kpi-body">
-            <span className="kpi-label">Volume de Transações</span>
-            <strong className="kpi-value">{filtered.length} registro(s)</strong>
-            <div className="kpi-footer">
-              <span className="kpi-tag warning">Auditado</span>
-            </div>
-          </div>
-        </article>
-      </section>
-
-      {/* Table Section */}
-      <section className="finance-table-section card-surface">
-        <div className="table-header-tabs">
-          <div className="table-tools-right" style={{ width: '100%', justifyContent: 'space-between' }}>
-            <div className="small-search" style={{ width: '320px' }}>
-              <Search size={14} />
-              <input
-                value={search}
-                onChange={e => setSearch(e.target.value)}
-                placeholder="Buscar por descrição, pedido, cliente..."
-              />
-              {search && (
-                <button onClick={() => setSearch('')} className="icon-clear">
-                  <X size={12} />
-                </button>
-              )}
-            </div>
-
-            <div style={{ display: 'flex', gap: '10px' }}>
-              <div className="type-filter-select">
-                <Filter size={13} />
-                <select value={typeFilter} onChange={e => setTypeFilter(e.target.value)}>
-                  <option value="all">Todos os tipos</option>
-                  <option value="venda">Vendas</option>
-                  <option value="repasse">Repasses</option>
-                  <option value="taxa">Taxas</option>
-                  <option value="estorno">Estornos</option>
-                </select>
-              </div>
-
-              <div className="type-filter-select">
-                <CreditCard size={13} />
-                <select value={methodFilter} onChange={e => setMethodFilter(e.target.value)}>
-                  <option value="all">Todas as formas</option>
-                  <option value="pix">PIX</option>
-                  <option value="crédito">Crédito</option>
-                  <option value="débito">Débito</option>
-                  <option value="boleto">Boleto</option>
-                </select>
-              </div>
-            </div>
+          <div className="page-actions">
+            <label className="search-inline"><Search size={15} /><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Buscar código, descrição, evento" /></label>
+            <select className="toolbar-select" value={typeFilter} onChange={e => setTypeFilter(e.target.value)}>
+              <option value="">Todos os tipos</option>
+              <option value="entrada">Entradas</option>
+              <option value="saida">Repasses</option>
+              <option value="despesa">Despesas</option>
+            </select>
+            <select className="toolbar-select" value={statusFilter} onChange={e => setStatusFilter(e.target.value)}>
+              <option value="">Todos os status</option>
+              <option value="liquidado">Liquidados</option>
+              <option value="pendente">Pendentes</option>
+              <option value="cancelado">Cancelados</option>
+            </select>
+            <select className="toolbar-select" value={eventFilter} onChange={e => setEventFilter(e.target.value)}>
+              <option value="">Todos os eventos</option>
+              {events.map(ev => <option key={ev.id} value={ev.id}>{ev.title}</option>)}
+            </select>
           </div>
         </div>
 
-        <div className="lots-table-wrap">
-          <table className="lots-table finance-table">
-            <thead>
-              <tr>
-                <th>Data / Hora</th>
-                <th>Lançamento / Descrição</th>
-                <th>Evento</th>
-                <th>Forma</th>
-                <th>Cliente</th>
-                <th>Status</th>
-                <th style={{ textAlign: 'right' }}>Valor Líquido</th>
-                <th style={{ textAlign: 'center' }}>Ação</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map(t => (
-                <tr key={t.id}>
-                  <td><span className="tx-date">{t.date}</span></td>
-                  <td>
-                    <div className="transaction-desc">
-                      <span className={`transaction-icon ${t.value >= 0 ? 'in' : 'out'}`}>
-                        {t.value >= 0 ? <ArrowDownLeft size={14} /> : <ArrowUpRight size={14} />}
-                      </span>
-                      <div>
-                        <strong>{t.description}</strong>
-                        <small>{t.orderCode || t.type}</small>
-                      </div>
-                    </div>
-                  </td>
-                  <td className="event-name-cell">{t.event}</td>
-                  <td>
-                    <span className="badge-method">{t.method}</span>
-                  </td>
-                  <td>
-                    <span>{t.customer || '—'}</span>
-                  </td>
-                  <td>
-                    <span className={`finance-status ${t.status.toLowerCase()}`}>
-                      {t.status}
-                    </span>
-                  </td>
-                  <td style={{ textAlign: 'right' }} className={t.value >= 0 ? 'money-positive' : 'money-negative'}>
-                    <strong>{t.value >= 0 ? '+ ' : ''}{brl(t.value)}</strong>
-                  </td>
-                  <td style={{ textAlign: 'center' }}>
-                    <button
-                      className="text-action"
-                      onClick={() => setSelectedTx(t)}
-                      title="Ver Comprovante / Detalhes"
-                    >
-                      <Eye size={14} />
-                    </button>
-                  </td>
-                </tr>
-              ))}
-              {!filtered.length && (
-                <tr>
-                  <td colSpan={8} style={{ textAlign: 'center', padding: '32px' }}>
-                    Nenhuma transação encontrada para os filtros selecionados.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      {/* Transaction Details Modal */}
-      {selectedTx && (
-        <div className="utm-modal-backdrop" onClick={() => setSelectedTx(null)}>
-          <div className="utm-modal-card wide" onClick={e => e.stopPropagation()}>
-            <div className="utm-modal-head">
-              <div>
-                <span className="eyebrow">COMPROVANTE DE LANÇAMENTO</span>
-                <h3>Transação #{selectedTx.id} — {selectedTx.description}</h3>
-                <p>Auditoria contábil e autorização adquirente da operação</p>
-              </div>
-              <button className="icon-action" onClick={() => setSelectedTx(null)}>
-                <X size={18} />
-              </button>
-            </div>
-
-            <div className="utm-order-detail-grid">
-              <div className="utm-order-detail-item">
-                <span>Tipo de Operação</span>
-                <strong>{selectedTx.type}</strong>
-              </div>
-              <div className="utm-order-detail-item">
-                <span>Status da Liquidação</span>
-                <strong className={`finance-status ${selectedTx.status.toLowerCase()}`}>{selectedTx.status}</strong>
-              </div>
-              <div className="utm-order-detail-item">
-                <span>Data do Registro</span>
-                <strong>{selectedTx.date}</strong>
-              </div>
-              <div className="utm-order-detail-item">
-                <span>Meio de Pagamento</span>
-                <strong>{selectedTx.method}</strong>
-              </div>
-              <div className="utm-order-detail-item">
-                <span>Evento de Origem</span>
-                <strong>{selectedTx.event}</strong>
-              </div>
-              <div className="utm-order-detail-item">
-                <span>Comprador / Titular</span>
-                <strong>{selectedTx.customer || 'Transação do Sistema'}</strong>
-              </div>
-              <div className="utm-order-detail-item full">
-                <span>Código de Rastreio / Conciliação</span>
-                <code>{selectedTx.orderCode || `TX-SYS-${selectedTx.id}`}</code>
-              </div>
-              <div className="utm-order-detail-item full">
-                <span>Valor Líquido Contabilizado</span>
-                <strong style={{ color: selectedTx.value >= 0 ? '#10B981' : '#EF4444', fontSize: '18px' }}>
-                  {brl(selectedTx.value)}
-                </strong>
-              </div>
-            </div>
-
-            <div className="utm-modal-actions">
-              <button className="btn secondary" onClick={() => setSelectedTx(null)}>
-                Fechar
-              </button>
-              <button
-                className="btn primary"
-                onClick={() => {
-                  notify(`Comprovante da transação #${selectedTx.id} exportado com sucesso!`)
-                }}
-              >
-                <Download size={15} /> Baixar Recibo PDF
-              </button>
-            </div>
+        {!loading && !rows.length ? (
+          <Empty icon={ReceiptText} title="Nenhum lançamento registrado" text="Vendas, repasses e despesas pagas aparecem automaticamente neste extrato." />
+        ) : !filtered.length ? (
+          <p className="modal-hint">Nenhum lançamento encontrado com os filtros aplicados.</p>
+        ) : (
+          <div className="table-scroll">
+            <table className="growth-table">
+              <thead>
+                <tr><th>Código</th><th>Data</th><th>Descrição</th><th>Evento</th><th>Tipo</th><th>Status</th><th>Valor</th><th /></tr>
+              </thead>
+              <tbody>
+                {filtered.map(t => {
+                  const isIn = t.type === 'entrada'
+                  return (
+                    <tr key={t.id}>
+                      <td><strong>{t.code}</strong></td>
+                      <td>{fmtDate(t.occurredAt)}</td>
+                      <td><strong>{t.description}</strong><small className="phase13-cell-sub">{t.category}</small></td>
+                      <td>{t.event?.title ?? 'Geral da produtora'}</td>
+                      <td>{typeLabel[t.type] ?? t.type}</td>
+                      <td><span className={`status-badge ${statusTone[t.status] ?? 'gray'}`}>{t.status}</span></td>
+                      <td><strong className={isIn ? 'rec-in' : 'rec-out'}>{isIn ? '+' : '−'} {money(t.amountCents)}</strong></td>
+                      <td>
+                        <button type="button" className="icon-action" title="Ver detalhes" onClick={() => setSelectedTx(t)}><Eye size={14} /></button>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
           </div>
-        </div>
-      )}
-    </div>
+        )}
+      </article>
+
+      <Modal
+        open={!!selectedTx}
+        onClose={() => setSelectedTx(null)}
+        title={selectedTx?.code || 'Detalhes do lançamento'}
+        description={selectedTx?.description}
+        icon={ReceiptText}
+        footer={<button type="button" className="btn secondary" onClick={() => setSelectedTx(null)}>Fechar</button>}
+      >
+        {selectedTx && (
+          <dl className="modal-form-grid two">
+            <div><dt>Tipo</dt><dd>{typeLabel[selectedTx.type] ?? selectedTx.type}</dd></div>
+            <div><dt>Categoria</dt><dd>{selectedTx.category}</dd></div>
+            <div><dt>Status</dt><dd>{selectedTx.status}</dd></div>
+            <div><dt>Valor</dt><dd>{money(selectedTx.amountCents)}</dd></div>
+            <div><dt>Data</dt><dd>{fmtDate(selectedTx.occurredAt)}</dd></div>
+            <div><dt>Evento</dt><dd>{selectedTx.event?.title ?? 'Geral da produtora'}</dd></div>
+          </dl>
+        )}
+      </Modal>
+    </section>
   )
 }

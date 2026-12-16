@@ -34,17 +34,28 @@ export default function FinanceReconciliationPage({ producerId, producerName, ev
   const [exp, setExp] = useState({ category: 'outros' as ExpenseCategory, supplier: '', description: '', eventId: '' })
 
   useEffect(() => {
+    let active = true
     setLoading(true)
+    setLastImport(null)
     getBankAccounts(pid).then(list => {
-      const active = list.filter(a => a.status === 'ativa')
-      setAccounts(active)
-      setAccountId(cur => (cur && active.some(a => a.id === cur) ? cur : (active.find(a => a.isPrimary) ?? active[0])?.id ?? null))
-      if (!active.length) setLoading(false)
-    }).catch(e => { notify(e.message); setLoading(false) })
+      if (!active) return
+      const activeAccs = list.filter(a => a.status === 'ativa')
+      setAccounts(activeAccs)
+      setAccountId(cur => (cur && activeAccs.some(a => a.id === cur) ? cur : (activeAccs.find(a => a.isPrimary) ?? activeAccs[0])?.id ?? null))
+      if (!activeAccs.length) setLoading(false)
+    }).catch(e => { if (active) { notify(e.message); setLoading(false) } })
+    return () => { active = false }
   }, [producerId])
 
   const load = () => { if (!accountId) return Promise.resolve(); return getStatementLines(accountId).then(setLines).catch(e => notify(e.message)).finally(() => setLoading(false)) }
-  useEffect(() => { if (accountId) { setLoading(true); load() } else setLines([]) }, [accountId])
+  useEffect(() => {
+    let active = true
+    setLastImport(null)
+    if (!accountId) { setLines([]); return }
+    setLoading(true)
+    getStatementLines(accountId).then(d => { if (active) setLines(d) }).catch(e => { if (active) notify(e.message) }).finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [accountId])
 
   const run = async (fn: () => Promise<unknown>, ok: string | ((r: any) => string)) => {
     setBusy(true)
@@ -55,7 +66,8 @@ export default function FinanceReconciliationPage({ producerId, producerName, ev
     e.preventDefault()
     if (!file || !accountId) return
     if (file.size > MAX_BYTES) return notify('Arquivo grande demais (máx. ~900 KB). Exporte um período menor.')
-    const content = await readText(file)
+    let content: string
+    try { content = await readText(file) } catch { return notify('Não foi possível ler o arquivo selecionado.') }
     const r = await run(() => importStatement(accountId, file.name, content), (x: ImportResult) => `${x.imported} linha(s) importada(s), ${x.matched} conciliada(s) automaticamente.`)
     if (r && typeof r === 'object') { setLastImport(r as ImportResult); setFile(null); setImportOpen(false); setFilter('pendente') }
   }
@@ -137,7 +149,7 @@ export default function FinanceReconciliationPage({ producerId, producerName, ev
                       <td><span className={`status-badge ${STATUS[l.status].tone}`}>{STATUS[l.status].label}</span></td>
                       <td><div className="row-actions">
                         {l.status === 'pendente' && <button data-perm="edit" className="icon-action" disabled={busy} onClick={() => openMatch(l)}><Link2 size={14} /> Conciliar</button>}
-                        {l.status === 'pendente' && !credit && <button data-perm="edit" className="icon-action" title="Criar despesa a partir desta linha" disabled={busy} onClick={() => openExpense(l)}><Receipt size={14} /></button>}
+                        {l.status === 'pendente' && !credit && <button data-perm="create" className="icon-action" title="Criar despesa a partir desta linha" disabled={busy} onClick={() => openExpense(l)}><Receipt size={14} /></button>}
                         {l.status === 'pendente' && <button data-perm="edit" className="icon-action" title="Ignorar" disabled={busy} onClick={() => run(() => setStatementLineStatus(l.id, 'ignorado'), 'Linha ignorada.')}><CircleSlash size={14} /></button>}
                         {l.status === 'conciliado' && <button data-perm="edit" className="icon-action" title="Desfazer conciliação" disabled={busy} onClick={() => run(() => setStatementLineStatus(l.id, 'pendente'), 'Conciliação desfeita.')}><Unlink size={14} /></button>}
                         {l.status === 'ignorado' && <button data-perm="edit" className="icon-action" title="Voltar para pendente" disabled={busy} onClick={() => run(() => setStatementLineStatus(l.id, 'pendente'), 'Linha de volta às pendentes.')}><RotateCcw size={14} /></button>}
@@ -171,7 +183,7 @@ export default function FinanceReconciliationPage({ producerId, producerName, ev
         {candidates === null ? <p className="modal-hint">Buscando lançamentos...</p> : !candidates.length ? (
           <div className="rec-empty-cands">
             <p className="modal-hint">{matching && matching.amountCents > 0 ? 'Nenhum repasse pago' : 'Nenhuma despesa paga'} sem conciliação em 45 dias ao redor desta data.</p>
-            {matching && matching.amountCents < 0 && <button data-perm="edit" className="btn primary" onClick={() => { const l = matching; setMatching(null); openExpense(l) }}><Receipt size={16} /> Criar despesa com esta linha</button>}
+            {matching && matching.amountCents < 0 && <button data-perm="create" className="btn primary" onClick={() => { const l = matching; setMatching(null); openExpense(l) }}><Receipt size={16} /> Criar despesa com esta linha</button>}
           </div>
         ) : (
           <div className="rec-cands">{candidates.map(c => (

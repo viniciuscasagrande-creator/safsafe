@@ -28,9 +28,20 @@ export default function ProducersPage({ producers, setProducers, notify, users, 
   const reload = () => getProducers().then(setProducers).catch(e => notify(e.message))
   const stats = useMemo(() => {
     const m = new Map<number, { events: number; active: number; users: number }>()
-    for (const p of producers) m.set(p.id, { events: 0, active: 0, users: 0 })
-    for (const e of events) { const s = e.producerId ? m.get(e.producerId) : undefined; if (s) { s.events++; if (e.status === 'ativo') s.active++ } }
-    for (const u of users) { const s = u.producerId ? m.get(u.producerId) : undefined; if (s) s.users++ }
+    for (const p of producers) {
+      m.set(p.id, { events: p._count?.events ?? 0, active: 0, users: p._count?.users ?? 0 })
+    }
+    for (const e of events) {
+      const s = e.producerId ? m.get(e.producerId) : undefined
+      if (s) {
+        if (!producers.find(p => p.id === e.producerId)?._count) s.events++
+        if (e.status === 'ativo') s.active++
+      }
+    }
+    for (const u of users) {
+      const s = u.producerId ? m.get(u.producerId) : undefined
+      if (s && !producers.find(p => p.id === u.producerId)?._count) s.users++
+    }
     return m
   }, [producers, events, users])
 

@@ -1,6 +1,7 @@
 import type { ComponentType, ReactNode } from 'react'
 import type { PageKey } from '../../components/layout/ModuleSidebar'
 import type { EventItem } from '../../data/events'
+import { escapeCsvCell } from '../../utils/format'
 
 export function money(cents: number) {
   return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format((cents || 0) / 100)
@@ -15,13 +16,9 @@ export function pct(part: number, total: number, digits = 1) {
   return `${((part / total) * 100).toLocaleString('pt-BR', { minimumFractionDigits: digits, maximumFractionDigits: digits })}%`
 }
 
-/** Gera e baixa um CSV (separador ";" para abrir direto no Excel em pt-BR). */
+/** Gera e baixa um CSV (separador ";" para abrir direto no Excel em pt-BR, protegido contra CSV Injection). */
 export function downloadCsv(filename: string, header: string[], rows: (string | number)[][]) {
-  const esc = (v: string | number) => {
-    const s = String(v ?? '')
-    return /[";\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
-  }
-  const csv = '﻿' + [header, ...rows].map(r => r.map(esc).join(';')).join('\n')
+  const csv = '\uFEFF' + [header, ...rows].map(r => r.map(escapeCsvCell).join(';')).join('\n')
   const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
   const a = document.createElement('a')
   a.href = url

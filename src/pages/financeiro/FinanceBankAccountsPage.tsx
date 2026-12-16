@@ -28,7 +28,12 @@ export default function FinanceBankAccountsPage({ producerId, producerName, isPl
   const [busy, setBusy] = useState(false)
 
   const load = () => getBankAccounts(pid).then(setRows).catch(e => notify(e.message)).finally(() => setLoading(false))
-  useEffect(() => { setLoading(true); load() }, [producerId])
+  useEffect(() => {
+    let active = true
+    setLoading(true)
+    getBankAccounts(pid).then(d => { if (active) setRows(d) }).catch(e => { if (active) notify(e.message) }).finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [producerId])
   const run = async (fn: () => Promise<unknown>, ok: string) => {
     setBusy(true)
     try { await fn(); notify(ok); await load(); return true } catch (e: any) { notify(e.message); return false } finally { setBusy(false) }
@@ -45,7 +50,7 @@ export default function FinanceBankAccountsPage({ producerId, producerName, isPl
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     if (![11, 14].includes(digits(form.holderDocument).length)) return notify('Informe um CPF (11 dígitos) ou CNPJ (14 dígitos).')
-    const body = { bankCode: form.bankCode.padStart(3, '0'), bankName: form.bankName, accountType: form.accountType, agency: form.agency, accountNumber: form.accountNumber, holderName: form.holderName, holderDocument: form.holderDocument, pixType: form.pixKey ? form.pixType || null : null, pixKey: form.pixKey || null }
+    const body = { bankCode: form.bankCode.padStart(3, '0'), bankName: form.bankName, accountType: form.accountType, agency: form.agency, accountNumber: form.accountNumber, holderName: form.holderName, holderDocument: form.holderDocument, pixType: form.pixType && form.pixKey ? form.pixType : null, pixKey: form.pixType && form.pixKey ? form.pixKey : null }
     const done = modal === 'new'
       ? await run(() => createBankAccount({ ...body, isPrimary: form.isPrimary, producerId: pid }), 'Conta bancária cadastrada.')
       : modal && await run(() => updateBankAccount(modal.id, body), 'Conta bancária atualizada.')
@@ -105,7 +110,7 @@ export default function FinanceBankAccountsPage({ producerId, producerName, isPl
       <Modal open={!!modal} onClose={() => setModal(null)} size="lg" icon={Landmark} title={modal === 'new' ? 'Nova conta bancária' : 'Editar conta bancária'} description={producerName}
         footer={<><button className="btn secondary" onClick={() => setModal(null)}>Cancelar</button><button className="btn primary" type="submit" form="bank-form" disabled={busy}>{busy ? 'Salvando...' : 'Salvar'}</button></>}>
         <form id="bank-form" className="modal-form-grid two" onSubmit={submit}>
-          <label>Código do banco<input required list="bank-codes" inputMode="numeric" pattern="\d{3}" maxLength={3} placeholder="341" value={form.bankCode} onChange={e => setCode(digits(e.target.value))} />
+          <label>Código do banco<input required list="bank-codes" inputMode="numeric" pattern="\d{1,3}" maxLength={3} placeholder="341" value={form.bankCode} onChange={e => setCode(digits(e.target.value))} />
             <datalist id="bank-codes">{BANKS.map(([c, n]) => <option key={c} value={c}>{n}</option>)}</datalist></label>
           <label>Banco<input required minLength={2} value={form.bankName} onChange={e => setForm({ ...form, bankName: e.target.value })} /></label>
           <label>Tipo<select value={form.accountType} onChange={e => setForm({ ...form, accountType: e.target.value as BankAccountRow['accountType'] })}>{Object.entries(TYPE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
@@ -113,7 +118,7 @@ export default function FinanceBankAccountsPage({ producerId, producerName, isPl
           <label>Conta com dígito<input required pattern="\d{1,13}-?[\dXx]" placeholder="12345-6" value={form.accountNumber} onChange={e => setForm({ ...form, accountNumber: e.target.value.trim() })} /></label>
           <label>CPF ou CNPJ do titular<input required value={form.holderDocument} onChange={e => setForm({ ...form, holderDocument: e.target.value })} onBlur={() => setForm(f => ({ ...f, holderDocument: formatDoc(f.holderDocument) }))} /></label>
           <label className="wide">Titular<input required minLength={3} value={form.holderName} onChange={e => setForm({ ...form, holderName: e.target.value })} /></label>
-          <label>Tipo da chave Pix<select value={form.pixType} onChange={e => setForm({ ...form, pixType: e.target.value })}><option value="">Sem Pix</option>{Object.entries(PIX).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+          <label>Tipo da chave Pix<select value={form.pixType} onChange={e => setForm({ ...form, pixType: e.target.value, ...(e.target.value ? {} : { pixKey: '' }) })}><option value="">Sem Pix</option>{Object.entries(PIX).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
           <label>Chave Pix<input disabled={!form.pixType} value={form.pixKey} onChange={e => setForm({ ...form, pixKey: e.target.value })} /></label>
           {modal === 'new' && rows.some(r => r.status === 'ativa') && <label className="toolbar-check wide"><input type="checkbox" checked={form.isPrimary} onChange={e => setForm({ ...form, isPrimary: e.target.checked })} /> Tornar esta a conta principal</label>}
           <p className="modal-hint wide">O titular deve ser a própria produtora (mesmo CNPJ/CPF do cadastro). Contas de terceiros podem ser recusadas no pagamento do repasse.</p>

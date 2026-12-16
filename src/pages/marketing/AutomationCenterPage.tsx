@@ -18,7 +18,7 @@ const triggers: [string, string][] = [
 ]
 const triggerLabel = (v: string) => Object.fromEntries(triggers)[v] || v
 const delayLabel = (m: number) => (m === 0 ? 'Imediato' : m < 60 ? `${m} min` : m < 1440 ? `${+(m / 60).toFixed(1)} h` : `${+(m / 1440).toFixed(1)} dia(s)`)
-const statusTone: Record<string, string> = { ativo: 'green', pausado: 'orange', rascunho: 'gray', inativo: 'gray', enviado: 'green', falhou: 'red', pendente: 'blue' }
+const statusTone: Record<string, string> = { ativo: 'green', pausado: 'orange', rascunho: 'gray', inativo: 'gray', enviado: 'green', falhou: 'red', pendente: 'blue', agendado: 'blue', teste: 'gray' }
 
 const variables = ['nome', 'evento', 'data', 'local', 'link', 'cupom']
 const sample: Record<string, string> = { nome: 'Marina', evento: 'Iron Maiden Symphonic', data: '13/03/2027', local: 'Teatro Positivo', link: 'disk.ing/x7k2', cupom: 'VOLTA10' }
@@ -215,7 +215,7 @@ export default function AutomationCenterPage({ producerId, producerName, events,
         <Modal open={flowModal !== null} onClose={() => setFlowModal(null)} icon={Workflow} size="lg"
           title={flowModal === 'new' ? 'Nova automação' : 'Editar automação'}
           description={flowModal === 'new' ? 'Nasce como rascunho: nada é enviado até você ativar.' : 'Canal e evento ficam fixos depois de criada.'}
-          footer={<><button className="btn secondary" onClick={() => setFlowModal(null)}>Cancelar</button><button data-perm="create" className="btn primary" form="flow-form" disabled={busy}><Plus size={16} /> {busy ? 'Salvando...' : flowModal === 'new' ? 'Criar automação' : 'Salvar'}</button></>}>
+          footer={<><button className="btn secondary" onClick={() => setFlowModal(null)}>Cancelar</button><button data-perm={flowModal === 'new' ? 'create' : 'edit'} className="btn primary" form="flow-form" disabled={busy}><Plus size={16} /> {busy ? 'Salvando...' : flowModal === 'new' ? 'Criar automação' : 'Salvar'}</button></>}>
           <form id="flow-form" className="modal-form-grid two" onSubmit={saveFlow}>
             <label className="wide">Nome<input required minLength={2} value={flow.name} onChange={e => setFlow({ ...flow, name: e.target.value })} placeholder="Ex.: Carrinho abandonado — 30 min" /></label>
             <label>Gatilho<select value={flow.trigger} onChange={e => setFlow({ ...flow, trigger: e.target.value })}>{triggers.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
@@ -292,7 +292,7 @@ export default function AutomationCenterPage({ producerId, producerName, events,
       <Modal open={tplModal !== null} onClose={() => setTplModal(null)} icon={ChannelIcon} size="xl"
         title={tplModal === 'new' ? 'Novo template' : 'Editar template'}
         description="A prévia ao lado mostra a mensagem com dados de exemplo."
-        footer={<><button className="btn secondary" onClick={() => setTplModal(null)}>Cancelar</button><button data-perm="edit" className="btn primary" form="tpl-form" disabled={busy}><Plus size={16} /> {busy ? 'Salvando...' : 'Salvar template'}</button></>}>
+        footer={<><button className="btn secondary" onClick={() => setTplModal(null)}>Cancelar</button><button data-perm={tplModal === 'new' ? 'create' : 'edit'} className="btn primary" form="tpl-form" disabled={busy}><Plus size={16} /> {busy ? 'Salvando...' : 'Salvar template'}</button></>}>
         <div className="segment-builder">
           <form id="tpl-form" className="modal-form-grid" onSubmit={saveTpl}>
             <label>Nome<input required minLength={2} value={tpl.name} onChange={e => setTpl({ ...tpl, name: e.target.value })} placeholder={isEmail ? 'Ex.: Confirmação de compra' : 'Ex.: Carrinho abandonado'} /></label>

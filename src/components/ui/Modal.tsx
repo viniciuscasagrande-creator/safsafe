@@ -51,8 +51,11 @@ export default function Modal({ open, onClose, title, description, icon: Icon, s
   }, [open])
 
   if (!open) return null
+  const mainClasses = typeof document !== 'undefined'
+    ? Array.from(document.querySelector('main.content')?.classList ?? []).filter(c => c.startsWith('perm-no-')).join(' ')
+    : ''
   return createPortal(
-    <div className="app-shell ds-portal">
+    <div className={`app-shell ds-portal ${mainClasses}`}>
       <div className="ds-modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}>
         <div ref={panel} className={`ds-modal ${size} ${className}`} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1}>
           <div className="ds-modal-head">

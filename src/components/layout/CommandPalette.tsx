@@ -67,8 +67,8 @@ export default function CommandPalette({ open, onClose, items, favorites, onSele
   if (!open) return null
   const choose = (item?: PaletteItem) => { if (!item) return; onSelect(item.key); onClose() }
   const onKey = (e: React.KeyboardEvent) => {
-    if (e.key === 'ArrowDown') { e.preventDefault(); setIndex(i => Math.min(i + 1, flat.length - 1)) }
-    else if (e.key === 'ArrowUp') { e.preventDefault(); setIndex(i => Math.max(i - 1, 0)) }
+    if (e.key === 'ArrowDown') { e.preventDefault(); if (flat.length) setIndex(i => Math.min(i + 1, flat.length - 1)) }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); if (flat.length) setIndex(i => Math.max(i - 1, 0)) }
     else if (e.key === 'Enter') { e.preventDefault(); choose(flat[index]) }
     else if (e.key === 'Escape') { e.preventDefault(); onClose() }
   }

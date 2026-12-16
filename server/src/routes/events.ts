@@ -4,11 +4,87 @@ import { prisma } from '../prisma.js'
 import { globalAdmin } from '../auth.js'
 import { audit } from '../audit.js'
 import { requireAuth, type AuthRequest } from '../middleware/auth.js'
-export const eventsRouter=Router();eventsRouter.use(requireAuth)
-const shape=z.object({code:z.string().min(1),title:z.string().min(2),venue:z.string(),city:z.string(),date:z.string(),endDate:z.string().optional(),totalCents:z.number().int().nonnegative().optional(),sales:z.number().int().nonnegative().optional(),available:z.number().int().nonnegative().optional(),courtesy:z.number().int().nonnegative().optional(),occupancy:z.number().nonnegative().optional(),cover:z.string().optional(),badge:z.string().optional(),status:z.string().optional(),description:z.string().optional(),category:z.string().optional(),visibility:z.string().optional(),producerId:z.number().int().optional()})
-function scope(req:AuthRequest){return globalAdmin(req.auth!.role)?undefined:req.auth!.producerId??-1}
-eventsRouter.get('/',async(req:AuthRequest,res)=>{const requested=req.query.producerId?Number(req.query.producerId):undefined;const producerId=globalAdmin(req.auth!.role)?requested:scope(req);res.json(await prisma.event.findMany({where:producerId?{producerId}:undefined,include:{producer:{select:{name:true}}},orderBy:{id:'desc'}}))})
-eventsRouter.get('/code/:code',async(req:AuthRequest,res)=>{const event=await prisma.event.findFirst({where:{code:String(req.params.code)},include:{producer:{select:{id:true,name:true}}}});if(!event)return res.status(404).json({message:'Evento não encontrado.'});if(!globalAdmin(req.auth!.role)&&event.producerId!==req.auth!.producerId)return res.status(403).json({message:'Acesso negado a evento de outra produtora.'});res.json(event)})
-eventsRouter.get('/:id',async(req:AuthRequest,res)=>{const id=Number(req.params.id);const event=await prisma.event.findUnique({where:{id},include:{producer:{select:{id:true,name:true}}}});if(!event)return res.status(404).json({message:'Evento não encontrado.'});if(!globalAdmin(req.auth!.role)&&event.producerId!==req.auth!.producerId)return res.status(403).json({message:'Acesso negado a evento de outra produtora.'});res.json(event)})
-eventsRouter.post('/',async(req:AuthRequest,res)=>{const p=shape.parse(req.body);const producerId=globalAdmin(req.auth!.role)?p.producerId:req.auth!.producerId;if(!producerId)return res.status(400).json({message:'Produtora obrigatória.'});const created=await prisma.event.create({data:{...p,producerId}});await audit(req,req.auth!.id,producerId,'create','event',String(created.id));res.status(201).json(created)})
-eventsRouter.put('/:id',async(req:AuthRequest,res)=>{const id=Number(req.params.id),existing=await prisma.event.findUnique({where:{id}});if(!existing)return res.status(404).json({message:'Evento não encontrado.'});if(!globalAdmin(req.auth!.role)&&existing.producerId!==req.auth!.producerId)return res.status(403).json({message:'Acesso negado a evento de outra produtora.'});const p=shape.partial().parse(req.body);const updated=await prisma.event.update({where:{id},data:p});await audit(req,req.auth!.id,existing.producerId,'update','event',String(id));res.json(updated)})
+import { ownsProducer, requestedProducerId } from '../tenant.js'
+
+export const eventsRouter = Router()
+eventsRouter.use(requireAuth)
+
+const createShape = z.object({
+  code: z.string().trim().min(1).max(32),
+  title: z.string().trim().min(2).max(160),
+  venue: z.string().trim().max(160),
+  city: z.string().trim().max(120),
+  date: z.string().trim().min(1).max(64),
+  endDate: z.string().trim().max(64).optional(),
+  available: z.number().int().nonnegative().max(10_000_000).optional(),
+  cover: z.string().trim().max(240).optional(),
+  badge: z.string().trim().max(80).optional(),
+  status: z.enum(['ativo', 'rascunho', 'encerrado', 'cancelado', 'pausado']).optional(),
+  description: z.string().trim().max(4000).optional(),
+  category: z.string().trim().max(80).optional(),
+  visibility: z.enum(['publico', 'privado', 'oculto']).optional(),
+  producerId: z.number().int().positive().optional(),
+})
+
+// Campos computados (totalCents, sales, courtesy, occupancy) e `producerId` nunca são alteráveis via PUT.
+const updateShape = createShape.omit({ producerId: true }).partial()
+
+eventsRouter.get('/', async (req: AuthRequest, res) => {
+  const producerId = requestedProducerId(req)
+  res.json(await prisma.event.findMany({
+    where: producerId ? { producerId } : undefined,
+    include: { producer: { select: { name: true } } },
+    orderBy: { id: 'desc' },
+    take: 500,
+  }))
+})
+
+eventsRouter.get('/code/:code', async (req: AuthRequest, res) => {
+  const event = await prisma.event.findFirst({
+    where: { code: String(req.params.code) },
+    include: { producer: { select: { id: true, name: true } } },
+  })
+  if (!event || !ownsProducer(req, event.producerId)) return res.status(404).json({ message: 'Evento não encontrado.' })
+  res.json(event)
+})
+
+eventsRouter.get('/:id', async (req: AuthRequest, res) => {
+  const id = Number(req.params.id)
+  const event = await prisma.event.findUnique({
+    where: { id },
+    include: { producer: { select: { id: true, name: true } } },
+  })
+  if (!event || !ownsProducer(req, event.producerId)) return res.status(404).json({ message: 'Evento não encontrado.' })
+  res.json(event)
+})
+
+eventsRouter.post('/', async (req: AuthRequest, res) => {
+  const p = createShape.parse(req.body)
+  const producerId = globalAdmin(req.auth!.role) ? p.producerId : req.auth!.producerId
+  if (!producerId) return res.status(400).json({ message: 'Produtora obrigatória.' })
+  const prod = await prisma.producer.findUnique({ where: { id: producerId } })
+  if (!prod || prod.status !== 'ativo') return res.status(400).json({ message: 'Produtora inválida ou inativa.' })
+
+  const { producerId: _ignored, ...safeData } = p
+  const created = await prisma.event.create({
+    data: { ...safeData, producerId },
+    include: { producer: { select: { name: true } } },
+  })
+  await audit(req, req.auth!.id, producerId, 'create', 'event', String(created.id), { code: created.code, title: created.title })
+  res.status(201).json(created)
+})
+
+eventsRouter.put('/:id', async (req: AuthRequest, res) => {
+  const id = Number(req.params.id)
+  const existing = await prisma.event.findUnique({ where: { id } })
+  if (!existing || !ownsProducer(req, existing.producerId)) return res.status(404).json({ message: 'Evento não encontrado.' })
+
+  const p = updateShape.parse(req.body)
+  const updated = await prisma.event.update({
+    where: { id },
+    data: p,
+    include: { producer: { select: { name: true } } },
+  })
+  await audit(req, req.auth!.id, existing.producerId, 'update', 'event', String(id))
+  res.json(updated)
+})

@@ -1,226 +1,150 @@
-import { useState } from 'react'
-import {
-  TrendingUp, ArrowDownLeft, ArrowUpRight, Download, CalendarRange,
-  CircleDollarSign, Filter, RefreshCw, CheckCircle2, ChevronRight,
-  Landmark, Layers, BarChart3
-} from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { ArrowDownLeft, ArrowUpRight, Download, Landmark, TrendingUp } from 'lucide-react'
 import type { EventItem } from '../../data/events'
-import {
-  monthlyCashFlow, financeSummary
-} from '../../data/finance'
+import { getExpenses, getFinanceTransactions, type Expense, type FinanceTransactionRow } from '../../services/api'
+import { downloadCsv, Empty, Kpi, money } from '../marketing/shared'
 
 type Props = {
   events: EventItem[]
+  producerId?: number | null
+  producerName?: string
   notify: (message: string) => void
   onNavigate?: (page: any) => void
 }
 
-const brl = (v: number) =>
-  new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v)
+type MonthBucket = { month: string; label: string; receita: number; despesa: number; repasse: number }
 
-export default function FinanceCashFlowPage({ events, notify, onNavigate }: Props) {
-  const [periodFilter, setPeriodFilter] = useState('6m')
-  const [eventFilter, setEventFilter] = useState('all')
+const MONTHS_PT = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez']
+const monthLabel = (ym: string) => {
+  const [y, m] = ym.split('-')
+  return `${MONTHS_PT[Number(m) - 1] || m}/${y.slice(2)}`
+}
 
-  const max = Math.max(...monthlyCashFlow.flatMap(i => [i.receita, i.despesa, i.repasse]))
+export default function FinanceCashFlowPage({ events, producerId = null, producerName = 'Todas as produtoras', notify }: Props) {
+  const pid = producerId ?? undefined
+  const [txs, setTxs] = useState<FinanceTransactionRow[]>([])
+  const [expenses, setExpenses] = useState<Expense[]>([])
+  const [loading, setLoading] = useState(true)
+  const [eventFilter, setEventFilter] = useState('')
+  const [monthsLimit, setMonthsLimit] = useState<number>(6)
 
-  const exportCashFlowCSV = () => {
-    const headers = ['Mes', 'Receita Bruta (R$)', 'Despesas Operacionais (R$)', 'Repasses Liquidados (R$)', 'Saldo Liquido do Mes (R$)']
-    const rows = [headers.join(';')]
-    monthlyCashFlow.forEach(m => {
-      const net = m.receita - m.despesa - m.repasse
-      rows.push([
-        m.month,
-        m.receita.toFixed(2).replace('.', ','),
-        m.despesa.toFixed(2).replace('.', ','),
-        m.repasse.toFixed(2).replace('.', ','),
-        net.toFixed(2).replace('.', ',')
-      ].join(';'))
-    })
-    const blob = new Blob(['\uFEFF' + rows.join('\n')], { type: 'text/csv;charset=utf-8;' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `fluxo_de_caixa_${new Date().toISOString().slice(0, 10)}.csv`
-    document.body.appendChild(a)
-    a.click()
-    document.body.removeChild(a)
-    URL.revokeObjectURL(url)
-    notify('Demonstração de Fluxo de Caixa (DFC) exportada com sucesso em CSV!')
+  useEffect(() => {
+    let active = true
+    setLoading(true)
+    setEventFilter('')
+    Promise.all([getFinanceTransactions(pid), getExpenses(pid)])
+      .then(([t, e]) => { if (active) { setTxs(t); setExpenses(e) } })
+      .catch(err => { if (active) notify(err instanceof Error ? err.message : 'Erro ao carregar fluxo de caixa.') })
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [producerId])
+
+  const buckets = useMemo(() => {
+    const map = new Map<string, MonthBucket>()
+    const ensure = (ym: string) => {
+      let b = map.get(ym)
+      if (!b) { b = { month: ym, label: monthLabel(ym), receita: 0, despesa: 0, repasse: 0 }; map.set(ym, b) }
+      return b
+    }
+
+    for (const t of txs) {
+      if (t.status === 'cancelado') continue
+      if (eventFilter && String(t.eventId ?? '') !== eventFilter) continue
+      const ym = t.occurredAt.slice(0, 7)
+      const b = ensure(ym)
+      if (t.type === 'entrada') b.receita += t.amountCents
+      else if (t.type === 'saida') b.repasse += t.amountCents
+      else if (t.type === 'despesa') b.despesa += t.amountCents
+    }
+    // Inclui despesas pendentes futuras pela data de vencimento (projeção real)
+    for (const e of expenses) {
+      if (e.status !== 'pendente') continue
+      if (eventFilter && String(e.eventId ?? '') !== eventFilter) continue
+      const ym = e.dueDate.slice(0, 7)
+      ensure(ym).despesa += e.amountCents
+    }
+    return [...map.values()].sort((a, b) => a.month.localeCompare(b.month)).slice(-monthsLimit)
+  }, [txs, expenses, eventFilter, monthsLimit])
+
+  const totalIn = buckets.reduce((s, b) => s + b.receita, 0)
+  const totalExp = buckets.reduce((s, b) => s + b.despesa, 0)
+  const totalOut = buckets.reduce((s, b) => s + b.repasse, 0)
+  const totalNet = totalIn - totalExp - totalOut
+
+  const exportCsv = () => {
+    downloadCsv(
+      'fluxo-de-caixa.csv',
+      ['Mês', 'Receitas (R$)', 'Despesas (R$)', 'Repasses (R$)', 'Saldo Líquido (R$)'],
+      buckets.map(b => [
+        b.label,
+        (b.receita / 100).toFixed(2).replace('.', ','),
+        (b.despesa / 100).toFixed(2).replace('.', ','),
+        (b.repasse / 100).toFixed(2).replace('.', ','),
+        ((b.receita - b.despesa - b.repasse) / 100).toFixed(2).replace('.', ','),
+      ]),
+    )
+    notify('Fluxo de caixa exportado em CSV.')
   }
 
   return (
-    <div className="finance-dashboard-wrapper">
-      {/* Header Section */}
-      <section className="finance-header-section card-surface">
-        <div className="finance-header-left">
-          <span className="eyebrow">LIQUIDEZ & PLANEJAMENTO</span>
-          <div className="finance-title-row">
-            <h1>Fluxo de Caixa Consolidado (DFC)</h1>
-            <span className="pipeline-status-badge">
-              <CheckCircle2 size={13} /> Projeção Financeira Ativa
-            </span>
-          </div>
-          <p className="page-subtitle">
-            Acompanhamento histórico e projetado de receitas operacionais de bilheteria, custos de intermediação e saídas de repasses.
-          </p>
+    <section className="growth-page">
+      <div className="growth-intro growth-actions">
+        <div>
+          <p className="eyebrow">FINANCEIRO · {producerName.toUpperCase()}</p>
+          <h2>Fluxo de Caixa Consolidado (DFC)</h2>
+          <p>Receitas realizadas, despesas (pagas e a vencer) e repasses consolidados por mês.</p>
         </div>
-
-        <div className="finance-header-controls">
-          <div className="finance-select-group">
-            <span>Período</span>
-            <select value={periodFilter} onChange={e => setPeriodFilter(e.target.value)}>
-              <option value="3m">Últimos 3 Meses</option>
-              <option value="6m">Últimos 6 Meses (Mar-Ago)</option>
-              <option value="12m">Ano de 2026</option>
-            </select>
-          </div>
-
-          <div className="finance-action-buttons">
-            <button className="tool-btn" onClick={exportCashFlowCSV} title="Exportar CSV">
-              <Download size={15} /> Exportar DFC
-            </button>
-          </div>
+        <div className="page-actions">
+          <select className="toolbar-select" value={monthsLimit} onChange={e => setMonthsLimit(Number(e.target.value))}>
+            <option value={3}>Últimos 3 meses</option>
+            <option value={6}>Últimos 6 meses</option>
+            <option value={12}>Últimos 12 meses</option>
+          </select>
+          <select className="toolbar-select" value={eventFilter} onChange={e => setEventFilter(e.target.value)}>
+            <option value="">Todos os eventos</option>
+            {events.map(ev => <option key={ev.id} value={ev.id}>{ev.title}</option>)}
+          </select>
+          <button type="button" className="btn secondary" disabled={!buckets.length} onClick={exportCsv}><Download size={16} /> Exportar CSV</button>
         </div>
-      </section>
+      </div>
 
-      {/* KPI Cards Strip */}
-      <section className="finance-kpis-grid">
-        <article className="finance-kpi-card card-surface kpi-green">
-          <div className="kpi-icon-wrap">
-            <ArrowDownLeft size={24} />
-          </div>
-          <div className="kpi-body">
-            <span className="kpi-label">Entradas no Mês (Agosto)</span>
-            <strong className="kpi-value">{brl(334000.00)}</strong>
-            <div className="kpi-footer">
-              <span className="kpi-tag positive">+12.1% vs Julho</span>
-            </div>
-          </div>
-        </article>
+      <div className="growth-kpis">
+        <Kpi label="Entradas no período" value={money(totalIn)} sub="Vendas web + PDV" icon={ArrowDownLeft} />
+        <Kpi label="Despesas (pagas + a pagar)" value={money(totalExp)} sub="Custos operacionais e fornecedores" icon={ArrowUpRight} />
+        <Kpi label="Repasses" value={money(totalOut)} sub="Transferências solicitadas e pagas" icon={Landmark} />
+        <Kpi label="Geração líquida" value={money(totalNet)} sub="Entradas − despesas − repasses" icon={TrendingUp} />
+      </div>
 
-        <article className="finance-kpi-card card-surface kpi-orange">
-          <div className="kpi-icon-wrap">
-            <ArrowUpRight size={24} />
-          </div>
-          <div className="kpi-body">
-            <span className="kpi-label">Saídas & Despesas</span>
-            <strong className="kpi-value">{brl(146000.00)}</strong>
-            <div className="kpi-footer">
-              <span className="kpi-tag neutral">Operação + Gateway</span>
-            </div>
-          </div>
-        </article>
-
-        <article className="finance-kpi-card card-surface kpi-blue">
-          <div className="kpi-icon-wrap">
-            <Landmark size={24} />
-          </div>
-          <div className="kpi-body">
-            <span className="kpi-label">Repasses Transferidos</span>
-            <strong className="kpi-value">{brl(149000.00)}</strong>
-            <div className="kpi-footer">
-              <span className="kpi-tag active">8 lotes pagos</span>
-            </div>
-          </div>
-        </article>
-
-        <article className="finance-kpi-card card-surface kpi-purple">
-          <div className="kpi-icon-wrap">
-            <CircleDollarSign size={24} />
-          </div>
-          <div className="kpi-body">
-            <span className="kpi-label">Resultado Líquido Caixa</span>
-            <strong className="kpi-value">{brl(39000.00)}</strong>
-            <div className="kpi-footer">
-              <span className="kpi-tag warning">Superávit</span>
-            </div>
-          </div>
-        </article>
-      </section>
-
-      {/* Main Cash Flow Evolution Chart */}
-      <section className="finance-chart-box card-surface">
-        <div className="card-heading">
-          <div>
-            <h3>Demonstração Gráfica da Evolução de Caixa</h3>
-            <p>Comparativo mês a mês entre faturamento de ingressos, custos e repasses transferidos</p>
-          </div>
-          <div className="chart-legend-row">
-            <span className="legend-item" style={{ color: '#10B981' }}><i style={{ background: '#10B981' }} /> Receitas</span>
-            <span className="legend-item" style={{ color: '#F43F5E' }}><i style={{ background: '#F43F5E' }} /> Despesas</span>
-            <span className="legend-item" style={{ color: '#3B82F6' }}><i style={{ background: '#3B82F6' }} /> Repasses</span>
-          </div>
+      <article className="growth-panel">
+        <div className="panel-head">
+          <div><h3>Evolução mensal</h3><p>{loading ? 'Carregando...' : `${buckets.length} competência(s)`}</p></div>
         </div>
-
-        <div className="cashflow-bars-container" style={{ height: '240px' }}>
-          {monthlyCashFlow.map(item => (
-            <div key={item.month} className="cashflow-col">
-              <div className="cashflow-pair" style={{ gap: '8px' }}>
-                <div
-                  className="bar-entry"
-                  style={{ height: `${Math.max(16, (item.receita / max) * 180)}px`, background: '#10B981', width: '18px' }}
-                  title={`Receita (${item.month}): ${brl(item.receita)}`}
-                />
-                <div
-                  className="bar-exit"
-                  style={{ height: `${Math.max(10, (item.despesa / max) * 180)}px`, background: '#F43F5E', width: '18px' }}
-                  title={`Despesa (${item.month}): ${brl(item.despesa)}`}
-                />
-                <div
-                  className="bar-entry"
-                  style={{ height: `${Math.max(10, (item.repasse / max) * 180)}px`, background: '#3B82F6', width: '18px' }}
-                  title={`Repasse (${item.month}): ${brl(item.repasse)}`}
-                />
-              </div>
-              <span className="day-label" style={{ fontWeight: 700, marginTop: '8px' }}>{item.month}/2026</span>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* DFC Monthly Matrix Table */}
-      <section className="finance-table-section card-surface">
-        <div className="table-header-tabs">
-          <div className="card-heading">
-            <div>
-              <h3>Demonstração do Fluxo de Caixa Mensal (DFC)</h3>
-              <p>Estrutura contábil por grupos de receitas, custos e saídas operacionais</p>
-            </div>
+        {!loading && !buckets.length ? (
+          <Empty icon={TrendingUp} title="Sem movimentações no período" text="Registre vendas, despesas ou repasses para acompanhar o fluxo de caixa mensal." />
+        ) : (
+          <div className="table-scroll">
+            <table className="growth-table">
+              <thead>
+                <tr><th>Competência</th><th>Entradas</th><th>Despesas</th><th>Repasses</th><th>Resultado do mês</th></tr>
+              </thead>
+              <tbody>
+                {buckets.map(b => {
+                  const net = b.receita - b.despesa - b.repasse
+                  return (
+                    <tr key={b.month}>
+                      <td><strong>{b.label}</strong></td>
+                      <td className="rec-in">{money(b.receita)}</td>
+                      <td className="rec-out">{money(b.despesa)}</td>
+                      <td>{money(b.repasse)}</td>
+                      <td><strong className={net >= 0 ? 'rec-in' : 'rec-out'}>{money(net)}</strong></td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
           </div>
-        </div>
-
-        <div className="lots-table-wrap">
-          <table className="lots-table finance-table">
-            <thead>
-              <tr>
-                <th>Mês de Competência</th>
-                <th style={{ textAlign: 'right' }}>Receita Bruta (Vendas)</th>
-                <th style={{ textAlign: 'right' }}>Despesas & Gateway</th>
-                <th style={{ textAlign: 'right' }}>Repasses Liquidados</th>
-                <th style={{ textAlign: 'right' }}>Resultado do Mês</th>
-                <th style={{ textAlign: 'center' }}>Margem Líquida</th>
-              </tr>
-            </thead>
-            <tbody>
-              {monthlyCashFlow.map(m => {
-                const net = m.receita - m.despesa - m.repasse
-                const margin = ((net / m.receita) * 100).toFixed(1)
-                return (
-                  <tr key={m.month}>
-                    <td><strong>{m.month} de 2026</strong></td>
-                    <td style={{ textAlign: 'right' }}><strong style={{ color: '#10B981' }}>+ {brl(m.receita)}</strong></td>
-                    <td style={{ textAlign: 'right', color: '#F43F5E' }}>- {brl(m.despesa)}</td>
-                    <td style={{ textAlign: 'right', color: '#3B82F6' }}>- {brl(m.repasse)}</td>
-                    <td style={{ textAlign: 'right' }}><strong style={{ color: net >= 0 ? '#10B981' : '#EF4444', fontSize: '14px' }}>{brl(net)}</strong></td>
-                    <td style={{ textAlign: 'center' }}><span className="kpi-tag positive">{margin}%</span></td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
-      </section>
-    </div>
+        )}
+      </article>
+    </section>
   )
 }

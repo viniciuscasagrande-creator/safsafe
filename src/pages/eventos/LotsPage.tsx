@@ -3,11 +3,12 @@ import { ArrowLeft, CalendarClock, Pencil, Plus, Search, Ticket, Trash2 } from '
 import Modal from '../../components/ui/Modal'
 import type { EventItem } from '../../data/events'
 import { createLot, deleteLot, getEventLots, updateLot, type LotRow } from '../../services/api'
+import { parseBrlToCents } from '../../utils/format'
 
 type Props = { events: EventItem[]; selectedEvent: EventItem | null; onSelect: (event: EventItem) => void; onBack: () => void; notify: (m: string) => void }
 
 const money = (cents: number) => (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
-const toCents = (v: string) => Math.round(Number(String(v).replace(/\./g, '').replace(',', '.')) * 100)
+const toCents = (v: string) => parseBrlToCents(v)
 const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('pt-BR') : 'A definir')
 const toInput = (iso: string | null) => (iso ? iso.slice(0, 10) : '')
 const blank = { name: '', sector: 'Inteira', price: '', capacity: '', startsAt: '', endsAt: '', status: 'ativo' }
@@ -33,7 +34,13 @@ export default function LotsPage({ events, selectedEvent, onSelect, onBack, noti
   const [busy, setBusy] = useState(false)
 
   const load = () => { if (!event) return setLoading(false); getEventLots(event.id).then(setLots).catch(e => notify(e.message)).finally(() => setLoading(false)) }
-  useEffect(() => { setLoading(true); load() }, [event?.id])
+  useEffect(() => {
+    let active = true
+    if (!event) { setLots([]); setLoading(false); return }
+    setLoading(true)
+    getEventLots(event.id).then(d => { if (active) setLots(d) }).catch(e => { if (active) notify(e.message) }).finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [event?.id])
 
   const filtered = useMemo(() => lots.filter(l => `${l.name} ${l.sector ?? ''}`.toLowerCase().includes(search.toLowerCase())), [lots, search])
   const capacity = lots.reduce((s, l) => s + l.capacity, 0), sold = lots.reduce((s, l) => s + l.sold, 0)
@@ -53,8 +60,8 @@ export default function LotsPage({ events, selectedEvent, onSelect, onBack, noti
     if (modal !== 'new' && modal && cap < modal.sold) return notify(`Já foram vendidos ${modal.sold}; a quantidade não pode ser menor.`)
     const body = {
       name: form.name.trim(), sector: form.sector, priceCents, capacity: cap, status: form.status,
-      startsAt: form.startsAt ? new Date(`${form.startsAt}T00:00:00`).toISOString() : undefined,
-      endsAt: form.endsAt ? new Date(`${form.endsAt}T23:59:59`).toISOString() : undefined,
+      startsAt: form.startsAt ? new Date(`${form.startsAt}T00:00:00`).toISOString() : null,
+      endsAt: form.endsAt ? new Date(`${form.endsAt}T23:59:59`).toISOString() : null,
     }
     setBusy(true)
     try {

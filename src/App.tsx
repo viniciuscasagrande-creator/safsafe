@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useMemo, useState } from 'react'
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import { Eye } from 'lucide-react'
 import Header from './components/layout/Header'
 import ModuleSidebar, { type ModuleKey, type PageKey } from './components/layout/ModuleSidebar'
@@ -8,11 +8,15 @@ import ScrollTop from './components/layout/ScrollTop'
 import PayoutRequestModal from './components/financeiro/PayoutRequestModal'
 import PageErrorBoundary, { RESUME_KEY } from './components/layout/PageErrorBoundary'
 import CommandPalette, { readList, rememberPage, type PaletteItem } from './components/layout/CommandPalette'
-import { events as seedEvents, type EventItem } from './data/events'
-import { participants as seedParticipants, type Participant } from './data/participants'
+import type { EventItem } from './data/events'
+import type { Participant } from './data/participants'
 import LoginPage from './pages/auth/LoginPage'
-import { can, canAccess, isGlobalAdmin, pageAllowed, producers as seedProducers, seedUsers, type AppUser } from './auth/model'
-import { login as apiLogin, setApiToken, clearApiToken, hasStoredToken, getMe, getProducers, getUsers, getEvents } from './services/api'
+import { can, canAccess, isGlobalAdmin, pageAllowed, type AppUser, type Producer } from './auth/model'
+import {
+  login as apiLogin, logoutApi, setApiToken, clearApiToken, hasStoredToken, getMe, getProducers, getUsers,
+  getEvents, createEvent, updateEvent, getParticipantsApi, createCheckin, resolvePublicTracking,
+} from './services/api'
+import { safeHttpUrl } from './utils/format'
 
 const EventsPage = lazy(() => import('./pages/eventos/EventsPage'))
 const EventFormPage = lazy(() => import('./pages/eventos/EventFormPage'))
@@ -20,7 +24,6 @@ const LotsPage = lazy(() => import('./pages/eventos/LotsPage'))
 const ParticipantsPage = lazy(() => import('./pages/eventos/ParticipantsPage'))
 const FacialPage = lazy(() => import('./pages/eventos/FacialPage'))
 const FinancePage = lazy(() => import('./pages/financeiro/FinancePage'))
-const FinanceHubPage = lazy(() => import('./pages/financeiro/FinanceHubPage'))
 const FinanceDashboardPage = lazy(() => import('./pages/financeiro/FinanceDashboardPage'))
 const FinanceBalancesPage = lazy(() => import('./pages/financeiro/FinanceBalancesPage'))
 const FinanceStatementPage = lazy(() => import('./pages/financeiro/FinanceStatementPage'))
@@ -95,6 +98,7 @@ const titleMap: Partial<Record<PageKey, string>> = {
   'finance-bank-accounts': 'Contas Bancárias',
   'finance-expenses': 'Controle de Despesas',
   'finance-bordero': 'Borderô Financeiro',
+  'finance-consolidated': 'Resumo Financeiro Consolidado',
   'finance-spread': 'Financeiro Spread & Adquirentes',
   'finance-split': 'Split Financeiro',
   'finance-methods': 'Métodos de Pagamento',
@@ -233,19 +237,58 @@ function firstPageFor(user: AppUser): PageKey {
   return 'profile-dashboard'
 }
 
+/** Resolve links curtos públicos `/r/:code` antes da barreira de login. */
+function TrackingRedirect({ code }: { code: string }) {
+  const [error, setError] = useState('')
+  useEffect(() => {
+    let active = true
+    resolvePublicTracking(code)
+      .then(res => {
+        if (!active) return
+        const target = safeHttpUrl(res.destination)
+        if (target === '#') {
+          setError('Destino do link inválido.')
+          return
+        }
+        window.location.replace(target)
+      })
+      .catch(err => {
+        if (active) setError(err instanceof Error ? err.message : 'Link rastreável não encontrado.')
+      })
+    return () => { active = false }
+  }, [code])
+
+  return (
+    <div className="login-page" style={{ display: 'grid', placeItems: 'center', minHeight: '100vh', padding: 24 }}>
+      <div className="login-card" style={{ maxWidth: 420, textAlign: 'center' }}>
+        <h2>{error ? 'Link indisponível' : 'Redirecionando...'}</h2>
+        <p>{error || 'Validando campanha e encaminhando para o destino oficial.'}</p>
+        {error && <button type="button" className="login-submit" onClick={() => window.location.assign('/login')}>Ir para o painel</button>}
+      </div>
+    </div>
+  )
+}
+
 export default function App() {
-  const [users, setUsers] = useState<AppUser[]>(seedUsers)
-  const [producers, setProducers] = useState(seedProducers)
+  const shortLinkMatch = typeof window !== 'undefined' ? window.location.pathname.match(/^\/r\/([^/]+)$/i) : null
+  if (shortLinkMatch) {
+    return <TrackingRedirect code={decodeURIComponent(shortLinkMatch[1])} />
+  }
+
+  const [users, setUsers] = useState<AppUser[]>([])
+  const [producers, setProducers] = useState<Producer[]>([])
   const [user, setUser] = useState<AppUser | null>(null)
   const [selectedProducer, setSelectedProducer] = useState<number | 'all'>('all')
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState<'ativos' | 'inativos' | 'todos'>('todos')
   const [view, setView] = useState<'horizontal' | 'compact'>('horizontal')
   const [page, setPage] = useState<PageKey>('events')
-  const [events, setEvents] = useState<EventItem[]>(seedEvents)
-  const [participants, setParticipants] = useState<Participant[]>(seedParticipants)
+  const [events, setEvents] = useState<EventItem[]>([])
+  const [participants, setParticipants] = useState<Participant[]>([])
   const [selectedEvent, setSelectedEvent] = useState<EventItem | null>(null)
   const [toast, setToast] = useState('')
+  const toastTimer = useRef<number | null>(null)
+  const loadSeq = useRef(0)
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [favorites, setFavorites] = useState<PageKey[]>(() => readList('disk_fav_pages'))
   const [payoutOpen, setPayoutOpen] = useState(false)
@@ -270,8 +313,10 @@ export default function App() {
   const module = useMemo(() => moduleFor(page, user), [page, user])
   const notify = (m: string) => {
     setToast(m)
-    window.setTimeout(() => setToast(''), 2400)
+    if (toastTimer.current) window.clearTimeout(toastTimer.current)
+    toastTimer.current = window.setTimeout(() => { setToast(''); toastTimer.current = null }, 2800)
   }
+  useEffect(() => () => { if (toastTimer.current) window.clearTimeout(toastTimer.current) }, [])
 
   const eventContextPages = new Set<PageKey>([
     'event-dashboard', 'event-tickets', 'event-courtesy', 'event-reports', 'event-details',
@@ -310,11 +355,85 @@ export default function App() {
       producerId: e.producerId
     }))
 
-  const loadScopeData = async (u: AppUser, producerSelection: number | 'all') => {
+  const normalizeParticipants = (rows: any[]): Participant[] =>
+    rows.map((p: any) => {
+      const latestCheckin = Array.isArray(p.checkIns) ? p.checkIns[0] : null
+      const firstTicket = Array.isArray(p.tickets) ? p.tickets[0] : null
+      const rawFacial = String(p.facialStatus || 'pendente').toLowerCase()
+      const facial: Participant['facial'] = rawFacial === 'aprovado' ? 'aprovado' : rawFacial === 'pendente' || rawFacial === 'revisao' ? 'pendente' : 'nao-cadastrado'
+      return {
+        id: p.id,
+        name: p.name,
+        email: p.email || '',
+        document: p.document || '',
+        eventId: p.eventId,
+        ticket: firstTicket?.status ? `Ingresso (${firstTicket.status})` : 'Ingresso',
+        order: firstTicket?.code || `PART-${p.id}`,
+        purchaseDate: p.createdAt ? new Date(p.createdAt).toLocaleString('pt-BR') : '—',
+        value: 0,
+        facial,
+        checkin: latestCheckin?.status === 'presente' ? 'presente' : 'pendente',
+        checkinTime: latestCheckin?.checkedAt ? new Date(latestCheckin.checkedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : undefined,
+        gate: latestCheckin?.gate || undefined,
+      }
+    })
+
+  const loadScopeData = async (u: AppUser, producerSelection: number | 'all'): Promise<EventItem[]> => {
+    const seq = ++loadSeq.current
     const requested = isGlobalAdmin(u) ? (producerSelection === 'all' ? undefined : producerSelection) : (u.producerId || undefined)
-    const rows = await getEvents(requested)
-    setEvents(normalizeEvents(rows))
+    try {
+      const [eventRows, partRows] = await Promise.all([
+        getEvents(requested),
+        can(u, 'participants', 'view') ? getParticipantsApi(undefined, requested).catch(() => []) : Promise.resolve([]),
+      ])
+      if (seq !== loadSeq.current) return []
+      const normalized = normalizeEvents(eventRows)
+      setEvents(normalized)
+      setParticipants(normalizeParticipants(partRows))
+      return normalized
+    } catch (err) {
+      if (seq === loadSeq.current) notify(err instanceof Error ? err.message : 'Falha ao carregar dados.')
+      return []
+    }
   }
+
+  const applyPathname = (u: AppUser, availableEvents: EventItem[]) => {
+    if (typeof window === 'undefined') return false
+    const path = window.location.pathname
+    if (path === '/eventos') {
+      if (canView(u, 'events')) { setSelectedEvent(null); setPage('events'); return true }
+      return false
+    }
+    const evMatch = path.match(/^\/eventos\/([^/]+)\/([^/]+)$/i)
+    if (evMatch) {
+      const [, code, sub] = evMatch
+      const found = availableEvents.find(e => e.code === decodeURIComponent(code))
+      const target = `event-${sub}` as PageKey
+      if (found && eventContextPages.has(target) && canView(u, target) && pageAllowed(u, target)) {
+        setSelectedEvent(found)
+        setPage(target)
+        return true
+      }
+    }
+    if (path === '/dashboard' && !isGlobalAdmin(u)) {
+      setSelectedEvent(null)
+      setPage('profile-dashboard')
+      return true
+    }
+    return false
+  }
+
+  useEffect(() => {
+    if (!user) return
+    const onPop = () => {
+      if (!applyPathname(user, events)) {
+        setSelectedEvent(null)
+        setPage(firstPageFor(user))
+      }
+    }
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+  }, [user, events])
 
   useEffect(() => {
     if (typeof window !== 'undefined' && window.location.pathname === '/login') {
@@ -331,15 +450,19 @@ export default function App() {
         setUser(u)
         const producerSelection: number | 'all' = isGlobalAdmin(u) ? 'all' : (u.producerId || 'all')
         setSelectedProducer(producerSelection)
-        // Voltando de um recarregamento automático (tela não carregou): reabre a tela que a pessoa pediu.
         const resume = sessionStorage.getItem(RESUME_KEY) as PageKey | null
         sessionStorage.removeItem(RESUME_KEY)
-        setPage(resume && resume in titleMap && canView(u, resume) && pageAllowed(u, resume) ? resume : firstPageFor(u))
-        const tasks: any[] = [loadScopeData(u, producerSelection)]
-        // Todos os perfis carregam a(s) produtora(s) visíveis, para exibir o nome correto.
-        tasks.push(getProducers().then(setProducers).catch(() => {}))
-        if (isGlobalAdmin(u)) tasks.push(getUsers().then(setUsers))
-        await Promise.all(tasks)
+        const [loadedEvents] = await Promise.all([
+          loadScopeData(u, producerSelection),
+          getProducers().then(p => { if (active) setProducers(p) }).catch(() => {}),
+          isGlobalAdmin(u) ? getUsers().then(us => { if (active) setUsers(us) }).catch(() => {}) : Promise.resolve(),
+        ])
+        if (!active) return
+        if (resume && resume in titleMap && canView(u, resume) && pageAllowed(u, resume)) {
+          setPage(resume)
+        } else if (!applyPathname(u, loadedEvents)) {
+          setPage(firstPageFor(u))
+        }
       } catch {
         clearApiToken()
         if (active) setUser(null)
@@ -359,11 +482,11 @@ export default function App() {
           setUser(u)
           setSelectedProducer(producerSelection)
           setPage(firstPageFor(u))
-          await loadScopeData(u, producerSelection)
-          try {
-            setProducers(await getProducers())
-            if (isGlobalAdmin(u)) setUsers(await getUsers())
-          } catch {}
+          await Promise.all([
+            loadScopeData(u, producerSelection),
+            getProducers().then(setProducers).catch(() => {}),
+            isGlobalAdmin(u) ? getUsers().then(setUsers).catch(() => {}) : Promise.resolve(),
+          ])
           window.history.pushState({}, '', isGlobalAdmin(u) ? '/' : '/dashboard')
           return u
         }}
@@ -381,52 +504,81 @@ export default function App() {
   }
   const openDashboard = openEventContext
 
-  const saveEvent = (event: EventItem) => {
-    const producerId = isGlobalAdmin(user) ? (scopedProducerId || producers[0].id) : (user.producerId || 1)
-    const producer = producers.find(p => p.id === producerId)?.name || event.producer
-    const secured = { ...event, producerId, producer }
-    const exists = events.some(e => e.id === secured.id)
-    setEvents(prev => exists ? prev.map(e => e.id === secured.id ? secured : e) : [secured, ...prev])
+  const saveEvent = async (event: EventItem) => {
+    const producerId = isGlobalAdmin(user) ? (scopedProducerId || producers[0]?.id) : user.producerId
+    if (!producerId) {
+      notify('Selecione uma produtora para salvar o evento.')
+      throw new Error('Selecione uma produtora para salvar o evento.')
+    }
+    const statusMap: Record<string, 'ativo' | 'rascunho' | 'encerrado' | 'cancelado' | 'pausado'> = {
+      ativo: 'ativo', rascunho: 'rascunho', pausado: 'pausado', encerrado: 'encerrado', cancelado: 'cancelado', inativo: 'pausado',
+    }
+    const payload = {
+      code: event.code,
+      title: event.title.trim(),
+      venue: event.venue.trim(),
+      city: event.city.trim(),
+      date: event.date.trim(),
+      endDate: event.endDate?.trim() || undefined,
+      available: Number.isFinite(event.available) ? Math.max(0, Math.trunc(event.available)) : 0,
+      cover: event.cover || 'nature',
+      badge: event.badge || undefined,
+      status: statusMap[event.status] || 'rascunho',
+      description: event.description || undefined,
+      category: event.category || undefined,
+      visibility: (event.visibility === 'privado' ? 'privado' : 'publico') as 'publico' | 'privado' | 'oculto',
+    }
+    const exists = event.id > 0 && events.some(e => e.id === event.id)
+    if (exists) {
+      await updateEvent(event.id, payload)
+    } else {
+      await createEvent({ ...payload, producerId })
+    }
+    await loadScopeData(user, selectedProducer)
     notify(exists ? 'Alterações salvas com sucesso.' : 'Evento criado com sucesso.')
     setSelectedEvent(null)
     setPage('events')
   }
 
   const navigate = (next: PageKey) => {
-    if (next !== 'profile-dashboard' && !canView(user, next)) {
+    const resolved: PageKey = next === 'profile-dashboard' && isGlobalAdmin(user) ? 'global-dashboard' : next
+    if (resolved !== 'profile-dashboard' && !canView(user, resolved)) {
       notify('Seu perfil não possui permissão para este módulo.')
       return
     }
-    if (!pageAllowed(user, next)) {
-      notify('Seu perfil pode consultar este módulo, mas não criar ou editar.')
+    if (!pageAllowed(user, resolved)) {
+      notify('Seu perfil não possui permissão para esta tela.')
       return
     }
-    if (next === 'new-event') setSelectedEvent(null)
-    setPage(next)
-    rememberPage(next)
-    if (selectedEvent && eventContextPages.has(next)) {
-      window.history.pushState({}, '', `/eventos/${selectedEvent.code}/${next.replace('event-', '')}`)
-    } else if (next === 'events') {
+    if (resolved === 'new-event') setSelectedEvent(null)
+    setPage(resolved)
+    rememberPage(resolved)
+    if (selectedEvent && eventContextPages.has(resolved)) {
+      window.history.pushState({}, '', `/eventos/${selectedEvent.code}/${resolved.replace('event-', '')}`)
+    } else if (resolved === 'events') {
       window.history.pushState({}, '', '/eventos')
+    } else if (resolved === 'global-dashboard') {
+      window.history.pushState({}, '', '/')
+    } else if (resolved === 'profile-dashboard') {
+      window.history.pushState({}, '', '/dashboard')
     }
     window.scrollTo({ top: 0 })
   }
 
-  const toggleCheckin = (id: number) => {
-    if (!visibleParticipants.some(p => p.id === id)) return
-    setParticipants(prev =>
-      prev.map(p =>
-        p.id === id
-          ? {
-              ...p,
-              checkin: p.checkin === 'presente' ? 'pendente' : 'presente',
-              checkinTime: p.checkin === 'presente' ? undefined : new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
-              gate: p.checkin === 'presente' ? undefined : 'Portão A'
-            }
-          : p
-      )
-    )
-    notify('Status de check-in atualizado.')
+  const toggleCheckin = async (id: number) => {
+    const target = visibleParticipants.find(p => p.id === id)
+    if (!target) return
+    if (target.checkin === 'presente') {
+      notify('Check-in já confirmado no servidor para este participante.')
+      return
+    }
+    try {
+      await createCheckin({ eventId: target.eventId, participantId: target.id, gate: 'Portão A', method: 'manual' })
+      await loadScopeData(user, selectedProducer)
+      notify(`Check-in de ${target.name} confirmado.`)
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Falha ao registrar check-in.')
+    }
   }
 
   const financePlaceholder = [
@@ -444,18 +596,28 @@ export default function App() {
   ] as PageKey[]
 
   const logout = () => {
+    void logoutApi().catch(() => {})
     clearApiToken()
     setUser(null)
+    setEvents([])
+    setParticipants([])
+    setUsers([])
+    setProducers([])
     setQuery('')
     setSelectedEvent(null)
     setSelectedProducer('all')
+    setPayoutOpen(false)
+    setFavorites([])
+    localStorage.removeItem('disk_recent_pages')
+    localStorage.removeItem('disk_fav_pages')
     window.history.replaceState({}, '', '/login')
   }
 
   const paletteItems: PaletteItem[] = (Object.entries(titleMap) as [PageKey, string][])
-    .filter(([key]) => !key.startsWith('event-') && key !== 'edit-event')
+    .filter(([key]) => !key.startsWith('event-') && key !== 'edit-event' && key !== 'finance-consolidated')
     .filter(([key]) => key !== 'new-event' || ['producer-admin', 'admin-master', 'admin'].includes(user.role))
     .filter(([key]) => key !== 'global-dashboard' || isGlobalAdmin(user))
+    .filter(([key]) => key !== 'profile-dashboard' || !isGlobalAdmin(user))
     .filter(([key]) => key === 'profile-dashboard' || canView(user, key))
     .filter(([key]) => pageAllowed(user, key))
     .map(([key, label]) => ({ key, label }))
@@ -495,6 +657,7 @@ export default function App() {
             window.scrollTo({ top: 0 })
           }}
           canAdmin={canAccess(user, 'admin')}
+          user={user}
         />
       ) : (
         <ModuleSidebar
@@ -535,12 +698,16 @@ export default function App() {
             onNavigate={navigate}
           />
         )}
-        {page === 'global-dashboard' && isGlobalAdmin(user) && (
+        {(page === 'global-dashboard' || page === 'profile-dashboard') && isGlobalAdmin(user) && (
           <GlobalDashboardPage
             events={events}
             producers={producers}
             users={users}
-            onAllEvents={() => { setSelectedProducer('all'); setPage('events') }}
+            onAllEvents={async () => {
+              setSelectedProducer('all')
+              await loadScopeData(user, 'all')
+              setPage('events')
+            }}
             onSelectProducer={async id => {
               setSelectedProducer(id)
               setSelectedEvent(null)
@@ -551,12 +718,12 @@ export default function App() {
         )}
 
         {/* ADMIN */}
-        {page === 'admin-hub' && <AdminHubPage onNavigate={navigate} />}
+        {page === 'admin-hub' && <AdminHubPage onNavigate={navigate} user={user} />}
         {page === 'admin-users' && <UsersPage users={users} setUsers={setUsers} currentUser={user} producers={producers} notify={notify} />}
-        {page === 'admin-producers' && <ProducersPage producers={producers} setProducers={setProducers} notify={notify} users={users} events={events} />}
-        {page === 'admin-permissions' && <PermissionsPage notify={notify} />}
+        {page === 'admin-producers' && isGlobalAdmin(user) && <ProducersPage producers={producers} setProducers={setProducers} notify={notify} users={users} events={events} />}
+        {page === 'admin-permissions' && isGlobalAdmin(user) && <PermissionsPage notify={notify} />}
         {page === 'admin-audit' && <AuditPage notify={notify} />}
-        {page === 'admin-security' && <SecurityPage notify={notify} />}
+        {page === 'admin-security' && isGlobalAdmin(user) && <SecurityPage notify={notify} />}
 
         {/* OPERATIONS & EVENTS */}
         {page === 'operations' && (
@@ -580,8 +747,8 @@ export default function App() {
             onOpen={openEventContext}
           />
         )}
-        {page === 'new-event' && <EventFormPage mode="new" onCancel={() => setPage('events')} onSave={saveEvent} />}
-        {page === 'edit-event' && <EventFormPage mode="edit" event={selectedEvent} onCancel={() => setPage('events')} onSave={saveEvent} />}
+        {page === 'new-event' && <EventFormPage mode="new" producerName={scopedProducerName} onCancel={() => setPage('events')} onSave={saveEvent} />}
+        {page === 'edit-event' && <EventFormPage mode="edit" event={selectedEvent} producerName={selectedEvent?.producer || scopedProducerName} onCancel={() => setPage('events')} onSave={saveEvent} />}
         {page === 'lots' && <LotsPage events={visibleEvents} selectedEvent={selectedEvent} onSelect={setSelectedEvent} onBack={() => setPage('events')} notify={notify} />}
         {page === 'participants' && <ParticipantsPage events={visibleEvents} participants={visibleParticipants} onToggleCheckin={toggleCheckin} />}
         {page === 'facial' && <FacialPage participants={visibleParticipants} />}
@@ -591,23 +758,23 @@ export default function App() {
           <EventContextPage event={selectedEvent} participants={visibleParticipants} page={page} onNavigate={navigate} notify={notify} />
         )}
 
-        {/* FINANCEIRO DASHBOARD (Fase 17.2) */}
+        {/* FINANCEIRO DASHBOARD (API real) */}
         {(page === 'finance-dashboard' || page === 'finance-hub') && (
-          <FinanceDashboardPage events={visibleEvents} notify={notify} onNavigate={navigate} onRequestPayout={() => setPayoutOpen(true)} />
+          <FinanceDashboardPage events={visibleEvents} producerId={scopedProducerId} producerName={scopedProducerName} notify={notify} onNavigate={navigate} onRequestPayout={() => setPayoutOpen(true)} />
         )}
 
-        {/* FASE 17.3 & 17.4: OPERAÇÕES FINANCEIRAS INTEGRADAS */}
+        {/* OPERAÇÕES FINANCEIRAS INTEGRADAS (API real) */}
         {page === 'finance' && (
-          <FinanceBalancesPage events={visibleEvents} notify={notify} onNavigate={navigate} onRequestPayout={() => setPayoutOpen(true)} />
+          <FinanceBalancesPage events={visibleEvents} producerId={scopedProducerId} producerName={scopedProducerName} notify={notify} onNavigate={navigate} onRequestPayout={() => setPayoutOpen(true)} />
         )}
         {page === 'finance-statement' && (
-          <FinanceStatementPage events={visibleEvents} notify={notify} onNavigate={navigate} />
+          <FinanceStatementPage events={visibleEvents} producerId={scopedProducerId} producerName={scopedProducerName} notify={notify} onNavigate={navigate} />
         )}
         {page === 'finance-payouts' && (
           <FinancePayoutsPage notify={notify} producerId={scopedProducerId} producerName={scopedProducerName} isPlatform={isGlobalAdmin(user)} onRequestPayout={() => setPayoutOpen(true)} refreshKey={payoutRefresh} />
         )}
         {page === 'finance-cashflow' && (
-          <FinanceCashFlowPage events={visibleEvents} notify={notify} onNavigate={navigate} />
+          <FinanceCashFlowPage events={visibleEvents} producerId={scopedProducerId} producerName={scopedProducerName} notify={notify} onNavigate={navigate} />
         )}
         {page === 'finance-receivables' && (
           <FinanceReceivablesPage events={visibleEvents} notify={notify} onNavigate={navigate} />
@@ -670,8 +837,9 @@ export default function App() {
         {accountingPlaceholder.includes(page) && (
           <ModulePlaceholder
             title={titleMap[page] || 'Contabilidade Integrada'}
-            description="Módulo de inteligência contábil e fiscal conectado diretamente às vendas e liquidações do gateway (Fase 17)."
-            onBack={() => setPage('finance-dashboard')}
+            description="Módulo contábil e fiscal em preparação para integração com a API."
+            onBack={() => setPage('accounting-dashboard')}
+            backLabel="Voltar à Contabilidade"
           />
         )}
 

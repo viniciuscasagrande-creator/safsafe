@@ -16,11 +16,14 @@
     "db:seed": "tsx prisma/seed.ts",
     "db:setup": "prisma generate && prisma db push && tsx prisma/seed.ts",
     "build:web": "tsc -b && vite build",
+    "build:api": "tsc -p tsconfig.server.build.json",
     "start:api": "tsx server/src/index.ts",
+    "start:api:prod": "node dist-server/index.js",
     "db:generate:prod": "prisma generate --schema prisma/schema.postgresql.prisma",
     "db:push:prod": "prisma db push --schema prisma/schema.postgresql.prisma",
     "db:seed:prod": "tsx prisma/seed.ts",
-    "deploy:prepare": "npm run db:generate:prod && npm run build:web"
+    "deploy:prepare": "npm run db:generate:prod && npm run build:web && npm run build:api",
+    "test:api": "node scripts/testes/teste-api.js"
   },
   "dependencies": {
     "@prisma/client": "^5.22.0",

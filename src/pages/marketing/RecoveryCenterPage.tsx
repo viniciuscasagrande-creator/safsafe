@@ -68,7 +68,7 @@ export default function RecoveryCenterPage({ producerId, producerName, events, m
     <section className="growth-page">
       <EventFilter producerName={producerName || 'Produtora'} events={events} eventId={eventId} onChange={setEventId} />
       <Intro tone="remarketing" eyebrow="REMARKETING" title={titles[mode]} text={texts[mode]}>
-        <button data-perm="edit" className="btn primary" disabled={busy === -1} onClick={() => run(-1, processRecoveryQueue, r => `${r.sent} mensagem(ns) enviada(s) da fila.`)}><Send size={17} /> Processar fila</button>
+        <button data-perm="edit" className="btn primary" disabled={busy === -1} onClick={() => run(-1, () => processRecoveryQueue(pid), r => `${r.sent} mensagem(ns) enviada(s) da fila.`)}><Send size={17} /> Processar fila</button>
       </Intro>
 
       <div className="growth-kpis">

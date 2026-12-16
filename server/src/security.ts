@@ -15,10 +15,12 @@ export const DEFAULT_POLICY: Policy = {
   passwordMinLength: 8, passwordRequireMixed: true, sessionHours: 8, lockoutEnabled: true, lockoutAttempts: 5, lockoutMinutes: 15,
 }
 
+export const MAX_PASSWORD_BYTES = 72
+
 let cached: { policy: Policy; at: number } | null = null
 
-export async function getPolicy(): Promise<Policy> {
-  if (cached && Date.now() - cached.at < 30_000) return cached.policy
+export async function getPolicy(force = false): Promise<Policy> {
+  if (!force && cached && Date.now() - cached.at < 30_000) return cached.policy
   const row = await prisma.securityPolicy.findUnique({ where: { id: 1 } })
   const policy: Policy = row ? {
     passwordMinLength: row.passwordMinLength, passwordRequireMixed: row.passwordRequireMixed, sessionHours: row.sessionHours,
@@ -36,6 +38,7 @@ export async function savePolicy(p: Policy) {
 /** Mensagem de erro se a senha não atende à política; null se atende. */
 export function checkPassword(pw: string, p: Policy): string | null {
   if (pw.length < p.passwordMinLength) return `A senha precisa de pelo menos ${p.passwordMinLength} caracteres.`
+  if (Buffer.byteLength(pw, 'utf8') > MAX_PASSWORD_BYTES) return `A senha deve ter no máximo ${MAX_PASSWORD_BYTES} bytes.`
   if (p.passwordRequireMixed && !(/[a-z]/.test(pw) && /[A-Z]/.test(pw) && /\d/.test(pw) && /[^A-Za-z0-9]/.test(pw))) {
     return 'A senha precisa ter letra maiúscula, minúscula, número e símbolo.'
   }

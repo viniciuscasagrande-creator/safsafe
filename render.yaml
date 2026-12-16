@@ -3,8 +3,8 @@ services:
     name: diskingressos-api-homolog
     runtime: node
     plan: free
-    buildCommand: npm ci && npm run db:generate:prod
-    startCommand: npm run db:push:prod && npm run start:api
+    buildCommand: npm ci --include=dev && npm run db:generate:prod && npm run build:api
+    startCommand: npm run start:api:prod
     healthCheckPath: /api/health
     envVars:
       - key: NODE_ENV
